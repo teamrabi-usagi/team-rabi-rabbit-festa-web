@@ -1,3 +1,38 @@
 # team-rabi-rabbit-eight-web
 
-TeamRABI「ラビットエイト」のWeb版（ローカルでCPU対戦）。ルールは docs/rules-v3.md。
+TeamRABI「ラビットエイト」のWeb版（1台のブラウザで、あなた1人＋CPU 2〜4人）。ルールは [docs/rules-v3.md](docs/rules-v3.md)（末尾に「実装で決めたこと」）。
+
+## 遊び方
+
+```bash
+npm install
+npm run dev          # http://localhost:5173/ を開く
+```
+
+本番相当で確認するなら `npm run build && npm run preview`（http://localhost:4173/）。
+
+- 開始画面で CPU の人数・CPU の速さ・ルール設定（【オプション】の項目）を選んで「ゲーム開始」。
+- 設定は URL でも指定できる（例：`/?cpus=4&festaMax=4&passDraw=none&kiri=any&abilities=kiri,revolution&specialInHand=1&lives=3&speed=fast&seed=42&autostart=1`）。`seed` を付けると配札が毎回同じになる。`autostart=1` で開始画面をとばす。
+- カード一覧（デザイン確認）：`/?gallery=1`
+
+## 構成
+
+gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsconfig は strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes、ESM で相対 import は `.js` 付き）。いまはサーバーなし。
+
+- `src/shared/` … ルールエンジン（純粋ロジック。DOM 非依存。乱数は引数で差し替え）
+  - `types.ts` … ルール設定値 `RuleOptions`（既定値 `DEFAULT_RULES` は文書の太字）
+  - `rules/cards.ts`（カードと★）、`rules/combos.ts`（組の判定・強さ比較）、`rules/rng.ts`
+  - `game/engine.ts` … `createGame` / `applyAction` / `startNextRound` と、出せるかどうかの判定（`playOptions` / `canFesta` / `abilityAvailability` など）
+  - `game/cpu.ts` … CPU の思考（v3bsim.js と同じ考え方）
+  - `game/view.ts` … 1人から見える情報 `toPlayerView`（オンライン対戦にするときはこれを各自へ送る）
+- `src/client/` … 画面（`app.ts` が進行役、`ui/gameView.ts` が描画、`ui/cardArt.ts` がカードの SVG）
+- `tests/` … Vitest
+
+## テスト
+
+```bash
+npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い160回
+npm run typecheck
+```
+
+ブラウザで最後まで遊ぶ確認（Playwright）：`npm run dev` を起動したまま `npm run screenshots`。`screenshots/` に各場面の画像ができる（引数：`node scripts/playthrough.mjs <URL> <CPU人数> <seed> <ファイル名の接頭辞>`）。

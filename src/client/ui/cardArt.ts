@@ -68,8 +68,8 @@ function starPath(cx: number, cy: number, R: number, r: number): string {
 function corner(num: number, star: number, look: Look): string {
   return `
     <text x="${num >= 10 ? 16 : 14}" y="24" text-anchor="middle" font-size="${num >= 10 ? 18 : 22}" ${num >= 10 ? 'textLength="22" lengthAdjust="spacingAndGlyphs"' : ''} font-weight="900" fill="${look.ink}" font-family="'Arial Rounded MT Bold','Hiragino Maru Gothic ProN',sans-serif">${num}</text>
-    <path d="${starPath(14, 39, 11.5, 5.4)}" fill="#ffd54f" stroke="${look.ink}" stroke-width="1.2" stroke-linejoin="round"/>
-    <text x="14" y="42.2" text-anchor="middle" font-size="${star >= 10 ? 8.5 : 9.5}" font-weight="900" fill="#4e342e" font-family="Arial,sans-serif">${star}</text>
+    <path d="${starPath(14.5, 40, 13, 6.3)}" fill="#ffd54f" stroke="${look.ink}" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="14.5" y="43.6" text-anchor="middle" font-size="${star >= 10 ? 10 : 11}" font-weight="900" fill="#4e342e" font-family="Arial,sans-serif">${star}</text>
   `;
 }
 

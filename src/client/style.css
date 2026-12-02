@@ -74,7 +74,7 @@ button.link {
 /* ---------------- カード ---------------- */
 .card {
   display: inline-block;
-  width: 84px;
+  width: 90px;
   aspect-ratio: 100 / 140;
   padding: 0;
   border: none;

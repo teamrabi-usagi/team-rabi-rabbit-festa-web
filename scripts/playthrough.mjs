@@ -8,6 +8,9 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 
 const base = process.argv[2] ?? 'http://localhost:5173/';
+const cpus = process.argv[3] ?? '3';
+const seed = process.argv[4] ?? '20261203';
+const prefix = process.argv[5] ?? '';
 const outDir = 'screenshots';
 mkdirSync(outDir, { recursive: true });
 
@@ -31,7 +34,7 @@ page.on('console', (m) => {
 
 const shot = async (name) => {
   await page.waitForTimeout(150);
-  await page.screenshot({ path: join(outDir, `${name}.png`) });
+  await page.screenshot({ path: join(outDir, `${prefix}${name}.png`) });
   console.log('screenshot', name);
 };
 const st = () => page.evaluate(() => {
@@ -50,14 +53,14 @@ const st = () => page.evaluate(() => {
 });
 const enabled = async (sel) => (await page.locator(sel).count()) > 0 && (await page.locator(sel).first().isEnabled());
 
-await page.goto(`${base}?cpus=3&seed=20261203&speed=fast`);
+await page.goto(`${base}?cpus=${cpus}&seed=${seed}&speed=fast`);
 await shot('00-start');
 await page.click('[data-testid=start-btn]');
 
 const taken = new Set();
 let guard = 0;
 let humanPlays = 0;
-let humanSpecial = false;
+let humanSpecial = '';
 while (guard++ < 3000) {
   const s = await st();
   if (s.phase === 'gameOver') {
@@ -104,11 +107,14 @@ while (guard++ < 3000) {
     await page.click('[data-testid=special-btn]');
     await shot('03-special-select');
     taken.add('special');
-    if (await enabled('[data-testid=ability-kiri]')) {
-      await page.click('[data-testid=ability-kiri]');
-      humanSpecial = true;
-      continue;
+    for (const ab of ['kiri', 'revolution']) {
+      if (await enabled(`[data-testid=ability-${ab}]`)) {
+        await page.click(`[data-testid=ability-${ab}]`);
+        humanSpecial = ab;
+        break;
+      }
     }
+    if (humanSpecial) continue;
     await page.click('[data-act=close]');
   }
   // 弱い順に1枚ずつ試し、出せるものを出す
