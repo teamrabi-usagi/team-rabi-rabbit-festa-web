@@ -1,0 +1,24 @@
+# テキストファイルは常にLFで統一する。
+#
+# Windows側の `core.autocrlf=true`（グローバル設定）のままcloneすると、
+# checkout時にLF→CRLFへ変換されてしまい、`tests/`配下の多数のテスト
+# （sourceファイルをreadFileSyncで読み、'\n'を含む文字列をexact matchする方式。
+# docs/WEB_ARCHITECTURE.md・CLAUDE.md参照）が改行コードの違いだけで失敗する。
+# デプロイ先（Render、Linux）・原開発環境もLF前提のため、`eol=lf`で明示的に固定し、
+# contributorのgit設定に依存しないようにする。
+* text=auto eol=lf
+
+# 画像・音声・フォント等のバイナリは改行変換の対象から明示的に外す。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.svg text eol=lf
+*.mp3 binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary

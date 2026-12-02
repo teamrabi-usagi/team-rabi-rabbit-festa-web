@@ -1,0 +1,87 @@
+/**
+ * プレイヤー1人から見える情報（他人の手札・山札の中身を隠す）。
+ * いまはローカル対戦のUIがこれを使って描画する。オンライン対戦にするときはこれをそのまま各自へ送る。
+ */
+
+import type { Ability, CardId, RuleOptions } from '../types.js';
+import type { FieldState, LogEntry, Phase, RoundResult } from './state.js';
+import type { GameState } from './state.js';
+import { handCount } from './engine.js';
+
+export interface PublicPlayerView {
+  readonly index: number;
+  readonly name: string;
+  readonly isCpu: boolean;
+  readonly lives: number;
+  /** ルール上の手札の枚数。 */
+  readonly handCount: number;
+  readonly specialHeld: boolean;
+  readonly usedAbility: Ability | null;
+  readonly out: boolean;
+  readonly built: boolean;
+  /** 上がった順位（1始まり）。まだなら null。 */
+  readonly finishRank: number | null;
+}
+
+export interface PlayerView {
+  readonly options: RuleOptions;
+  readonly viewer: number;
+  readonly phase: Phase;
+  readonly roundNo: number;
+  readonly parent: number;
+  readonly turn: number;
+  readonly players: readonly PublicPlayerView[];
+  readonly myHand: readonly CardId[];
+  readonly deckCount: number;
+  /** 捨て札の山（表向きなので公開情報）。末尾が一番上。 */
+  readonly discard: readonly CardId[];
+  readonly removedCount: number;
+  readonly field: Readonly<FieldState> | null;
+  readonly passCount: number;
+  readonly revolution: boolean;
+  readonly continuing: boolean;
+  readonly pendingSwap: boolean;
+  readonly log: readonly LogEntry[];
+  readonly lastRound: RoundResult | null;
+  readonly loser: number | null;
+  readonly version: number;
+}
+
+export function toPlayerView(state: GameState, viewer: number): PlayerView {
+  return {
+    options: state.options,
+    viewer,
+    phase: state.phase,
+    roundNo: state.roundNo,
+    parent: state.parent,
+    turn: state.turn,
+    players: state.players.map((p) => {
+      const rank = state.finishOrder.indexOf(p.index);
+      return {
+        index: p.index,
+        name: p.name,
+        isCpu: p.isCpu,
+        lives: p.lives,
+        handCount: handCount(state, p),
+        specialHeld: p.special === 'held',
+        usedAbility: p.usedAbility,
+        out: p.out,
+        built: p.built,
+        finishRank: rank >= 0 ? rank + 1 : null,
+      };
+    }),
+    myHand: [...(state.players[viewer]?.hand ?? [])],
+    deckCount: state.deck.length,
+    discard: [...state.discard],
+    removedCount: state.removed.length,
+    field: state.field === null ? null : { ...state.field, cards: [...state.field.cards] },
+    passCount: state.passCount,
+    revolution: state.revolution,
+    continuing: state.continuing,
+    pendingSwap: state.pendingSwap,
+    log: state.log,
+    lastRound: state.lastRound,
+    loser: state.loser,
+    version: state.version,
+  };
+}

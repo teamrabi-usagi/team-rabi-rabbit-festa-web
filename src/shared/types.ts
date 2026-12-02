@@ -1,0 +1,76 @@
+/**
+ * 共有の型とルール設定値。DOM / Node への依存禁止（ルールエンジンは純粋ロジック）。
+ * 典拠: docs/rules-v3.md。
+ */
+
+/** 0以上1未満を返す乱数源。テストではシード固定のものに差し替える。 */
+export type Rng = () => number;
+
+/** 通常カードのID（0〜78）。ID昇順＝数字昇順＝★降順。 */
+export type CardId = number;
+
+export type Ability = 'kiri' | 'revolution' | 'wild' | 'doubleFesta';
+
+export const ALL_ABILITIES: readonly Ability[] = ['kiri', 'revolution', 'wild', 'doubleFesta'];
+
+export const ABILITY_LABELS: Readonly<Record<Ability, string>> = {
+  kiri: '8切り',
+  revolution: '革命',
+  wild: 'ワイルド',
+  doubleFesta: 'ダブルフェスタ',
+};
+
+export type PassDrawRule = 'optional' | 'none' | 'swap';
+export type KiriRule = 'single-under-8' | 'any';
+
+/**
+ * 【オプション】のルール設定値（1か所にまとめる）。既定値は docs/rules-v3.md の太字。
+ */
+export interface RuleOptions {
+  /** false＝特殊カードは手札に数えず手元に置く（出し切る必要はない）。 */
+  readonly specialInHand: boolean;
+  /** フェスタで足せる場の最大枚数（3＝3枚の場には足せない）。 */
+  readonly festaMaxField: 3 | 4;
+  /** パス後の引き方。 */
+  readonly passDraw: PassDrawRule;
+  /** 8切りが使える場の条件。 */
+  readonly kiriRule: KiriRule;
+  /** 特殊カードで選べる能力。 */
+  readonly allowedAbilities: readonly Ability[];
+  /** ゲーム開始時のライフ。 */
+  readonly startingLives: number;
+  /** 配る手札の枚数。 */
+  readonly handSize: number;
+  /** 捨て札の山を作るときに表向きにする枚数。 */
+  readonly initialDiscard: number;
+}
+
+export const DEFAULT_RULES: RuleOptions = {
+  specialInHand: false,
+  festaMaxField: 3,
+  passDraw: 'optional',
+  kiriRule: 'single-under-8',
+  allowedAbilities: ALL_ABILITIES,
+  startingLives: 2,
+  handSize: 8,
+  initialDiscard: 8,
+};
+
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 5;
+
+/** 部分指定（URLや開始画面から）を既定値と合わせて正規化する。不正な値は既定値に戻す。 */
+export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknown>>): RuleOptions {
+  const r: { -readonly [K in keyof RuleOptions]: RuleOptions[K] } = { ...DEFAULT_RULES };
+  if (typeof partial.specialInHand === 'boolean') r.specialInHand = partial.specialInHand;
+  if (partial.festaMaxField === 3 || partial.festaMaxField === 4) r.festaMaxField = partial.festaMaxField;
+  if (partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
+  if (partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
+  if (Array.isArray(partial.allowedAbilities)) {
+    r.allowedAbilities = ALL_ABILITIES.filter((a) => (partial.allowedAbilities as unknown[]).includes(a));
+  }
+  if (typeof partial.startingLives === 'number' && Number.isInteger(partial.startingLives) && partial.startingLives >= 1 && partial.startingLives <= 9) {
+    r.startingLives = partial.startingLives;
+  }
+  return r;
+}
