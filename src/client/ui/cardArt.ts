@@ -1,0 +1,296 @@
+/**
+ * カードの絵（インラインSVG文字列）。外部画像なし、すべてコードで描く。うさぎモチーフ。
+ * - 通常カード：左上と右下（180度回転）に「数字＋★（中に点数）」。中央に数字ごとに色と表情の違ううさぎ。
+ * - 特殊カード：金と紫の枠で通常カードと見分けやすく、4つの能力のアイコン入り。
+ * - 裏面：うさぎの紋章と小さなうさぎの模様。
+ */
+
+import { cardNumber, cardStar } from '../../shared/rules/cards.js';
+import type { CardId } from '../../shared/types.js';
+
+const W = 100;
+const H = 140;
+const VIEWBOX = `0 0 ${W} ${H}`;
+
+type Eyes = 'dot' | 'happy' | 'wink' | 'sparkle' | 'sleepy' | 'surprised' | 'heart' | 'cool';
+type Mouth = 'w' | 'smile' | 'o' | 'tongue' | 'flat' | 'grin';
+type Ears = 'up' | 'floppy' | 'oneDown' | 'wide';
+
+interface Look {
+  readonly bg: string;
+  readonly ink: string;
+  readonly fur: string;
+  readonly inner: string;
+  readonly eyes: Eyes;
+  readonly mouth: Mouth;
+  readonly ears: Ears;
+  readonly prop?: 'crown' | 'bow' | 'carrot' | 'flower' | 'star' | 'note' | 'leaf';
+}
+
+/** 数字ごとの見た目（背景色・うさぎの毛色・表情・小物）。 */
+const LOOKS: readonly Look[] = [
+  { bg: '#fff3c4', ink: '#b8860b', fur: '#ffffff', inner: '#ffb3c1', eyes: 'sparkle', mouth: 'grin', ears: 'up', prop: 'crown' }, // 0
+  { bg: '#ffe0e6', ink: '#c2185b', fur: '#ffffff', inner: '#ff8fab', eyes: 'heart', mouth: 'smile', ears: 'up', prop: 'star' }, // 1
+  { bg: '#ffe4cc', ink: '#d2601a', fur: '#fff8f0', inner: '#ffab91', eyes: 'happy', mouth: 'w', ears: 'wide', prop: 'carrot' }, // 2
+  { bg: '#fff9c4', ink: '#9e8600', fur: '#fffdf2', inner: '#ffcc80', eyes: 'dot', mouth: 'o', ears: 'up' }, // 3
+  { bg: '#e6f7d9', ink: '#4f8a2b', fur: '#ffffff', inner: '#c5e1a5', eyes: 'wink', mouth: 'tongue', ears: 'oneDown', prop: 'leaf' }, // 4
+  { bg: '#d9f5ef', ink: '#00796b', fur: '#f4fffc', inner: '#80cbc4', eyes: 'happy', mouth: 'smile', ears: 'floppy' }, // 5
+  { bg: '#dcefff', ink: '#1565c0', fur: '#ffffff', inner: '#90caf9', eyes: 'surprised', mouth: 'o', ears: 'up' }, // 6
+  { bg: '#e8e3ff', ink: '#5e35b1', fur: '#fbf9ff', inner: '#b39ddb', eyes: 'sleepy', mouth: 'w', ears: 'floppy', prop: 'note' }, // 7
+  { bg: '#ffd9d9', ink: '#c62828', fur: '#ffffff', inner: '#ef9a9a', eyes: 'cool', mouth: 'grin', ears: 'wide', prop: 'bow' }, // 8
+  { bg: '#f3e5d8', ink: '#795548', fur: '#d7b899', inner: '#f2c6a0', eyes: 'dot', mouth: 'w', ears: 'oneDown' }, // 9
+  { bg: '#e3e8ee', ink: '#455a64', fur: '#cfd8dc', inner: '#f8bbd0', eyes: 'sleepy', mouth: 'flat', ears: 'floppy' }, // 10
+  { bg: '#e0f2f1', ink: '#37474f', fur: '#9e9e9e', inner: '#e0c3c3', eyes: 'wink', mouth: 'smile', ears: 'up', prop: 'flower' }, // 11
+  { bg: '#ece6df', ink: '#3e2723', fur: '#6d5446', inner: '#c49a85', eyes: 'happy', mouth: 'tongue', ears: 'wide' }, // 12
+];
+
+let uid = 0;
+function nextId(prefix: string): string {
+  uid += 1;
+  return `${prefix}${uid}`;
+}
+
+function svg(body: string, cls: string): string {
+  return `<svg class="card-svg ${cls}" viewBox="${VIEWBOX}" xmlns="http://www.w3.org/2000/svg" role="img">${body}</svg>`;
+}
+
+function starPath(cx: number, cy: number, R: number, r: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const rad = (Math.PI / 5) * i - Math.PI / 2;
+    const rr = i % 2 === 0 ? R : r;
+    pts.push(`${(cx + rr * Math.cos(rad)).toFixed(2)},${(cy + rr * Math.sin(rad)).toFixed(2)}`);
+  }
+  return `M${pts.join('L')}Z`;
+}
+
+/** 左上の「数字＋★（中に点数）」。右下はこれを180度回転して使う。 */
+function corner(num: number, star: number, look: Look): string {
+  return `
+    <text x="${num >= 10 ? 16 : 14}" y="24" text-anchor="middle" font-size="${num >= 10 ? 18 : 22}" ${num >= 10 ? 'textLength="22" lengthAdjust="spacingAndGlyphs"' : ''} font-weight="900" fill="${look.ink}" font-family="'Arial Rounded MT Bold','Hiragino Maru Gothic ProN',sans-serif">${num}</text>
+    <path d="${starPath(14, 39, 11.5, 5.4)}" fill="#ffd54f" stroke="${look.ink}" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="14" y="42.2" text-anchor="middle" font-size="${star >= 10 ? 8.5 : 9.5}" font-weight="900" fill="#4e342e" font-family="Arial,sans-serif">${star}</text>
+  `;
+}
+
+function ears(look: Look): string {
+  const { fur, inner, ink } = look;
+  const ear = (cx: number, cy: number, rot: number): string => `
+    <g transform="rotate(${rot} ${cx} ${cy + 18})">
+      <ellipse cx="${cx}" cy="${cy}" rx="7.5" ry="19" fill="${fur}" stroke="${ink}" stroke-width="1.6"/>
+      <ellipse cx="${cx}" cy="${cy + 2}" rx="3.6" ry="13" fill="${inner}"/>
+    </g>`;
+  switch (look.ears) {
+    case 'floppy':
+      return ear(38, 50, -62) + ear(62, 50, 62);
+    case 'oneDown':
+      return ear(41, 42, -8) + ear(60, 50, 58);
+    case 'wide':
+      return ear(39, 44, -24) + ear(61, 44, 24);
+    default:
+      return ear(41, 42, -8) + ear(59, 42, 8);
+  }
+}
+
+function eyes(look: Look): string {
+  const c = '#3b2a2a';
+  const L = 42;
+  const R = 58;
+  const y = 74;
+  switch (look.eyes) {
+    case 'happy':
+      return `<path d="M${L - 4} ${y + 1}q4 -5 8 0M${R - 4} ${y + 1}q4 -5 8 0" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    case 'wink':
+      return `<circle cx="${L}" cy="${y}" r="3" fill="${c}"/><circle cx="${L + 1}" cy="${y - 1}" r="1" fill="#fff"/><path d="M${R - 4} ${y}h8" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/>`;
+    case 'sparkle':
+      return [L, R]
+        .map((x) => `<circle cx="${x}" cy="${y}" r="4" fill="${c}"/><path d="${starPath(x + 1, y - 1, 2.2, 1)}" fill="#fff"/>`)
+        .join('');
+    case 'sleepy':
+      return `<path d="M${L - 4} ${y - 1}q4 4 8 0M${R - 4} ${y - 1}q4 4 8 0" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    case 'surprised':
+      return [L, R].map((x) => `<circle cx="${x}" cy="${y}" r="4.2" fill="#fff" stroke="${c}" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="2" fill="${c}"/>`).join('');
+    case 'heart':
+      return [L, R]
+        .map((x) => `<path d="M${x} ${y + 3.5}l-4 -4a2.3 2.3 0 0 1 4 -2.6a2.3 2.3 0 0 1 4 2.6z" fill="#e91e63"/>`)
+        .join('');
+    case 'cool':
+      return `<rect x="${L - 7}" y="${y - 4}" width="13" height="7" rx="3" fill="#212121"/><rect x="${R - 6}" y="${y - 4}" width="13" height="7" rx="3" fill="#212121"/><path d="M${L + 6} ${y - 1}h5" stroke="#212121" stroke-width="2"/><path d="M${L - 4} ${y - 2}l3 0" stroke="#fff" stroke-width="1.2"/>`;
+    default:
+      return [L, R].map((x) => `<circle cx="${x}" cy="${y}" r="3.2" fill="${c}"/><circle cx="${x + 1}" cy="${y - 1}" r="1.1" fill="#fff"/>`).join('');
+  }
+}
+
+function mouth(look: Look): string {
+  const c = '#3b2a2a';
+  const nose = `<path d="M47.5 81.5h5l-2.5 3z" fill="#f06292"/>`;
+  let m: string;
+  switch (look.mouth) {
+    case 'smile':
+      m = `<path d="M44 86q6 6 12 0" stroke="${c}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
+      break;
+    case 'o':
+      m = `<ellipse cx="50" cy="89" rx="2.8" ry="3.4" fill="#8d3b3b"/>`;
+      break;
+    case 'tongue':
+      m = `<path d="M44 86q6 6 12 0" stroke="${c}" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M48 88.5q2 4 4 0z" fill="#ef5350"/>`;
+      break;
+    case 'flat':
+      m = `<path d="M46 88h8" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>`;
+      break;
+    case 'grin':
+      m = `<path d="M43.5 86h13q-6.5 9 -13 0z" fill="#8d3b3b" stroke="${c}" stroke-width="1.2" stroke-linejoin="round"/><rect x="48.2" y="86" width="3.6" height="2.6" fill="#fff"/>`;
+      break;
+    default:
+      m = `<path d="M50 84.5v2.5M50 87q-3 3 -5.5 0M50 87q3 3 5.5 0" stroke="${c}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+  }
+  return nose + m;
+}
+
+function prop(look: Look): string {
+  switch (look.prop) {
+    case 'crown':
+      return `<path d="M39 50l3 -10l5 6l3 -9l3 9l5 -6l3 10z" fill="#ffca28" stroke="#b8860b" stroke-width="1.2" stroke-linejoin="round"/><circle cx="50" cy="45" r="1.5" fill="#e53935"/>`;
+    case 'bow':
+      return `<path d="M50 56l-11 -6v12zM50 56l11 -6v12z" fill="#e53935" stroke="#8e0000" stroke-width="1"/><circle cx="50" cy="56" r="3" fill="#ff7043" stroke="#8e0000" stroke-width="1"/>`;
+    case 'carrot':
+      return `<g transform="translate(68 92) rotate(30)"><path d="M0 0l4 18l4 -18z" fill="#ff8a00" stroke="#c45f00" stroke-width="0.8"/><path d="M4 0l-3 -6M4 0l0 -7M4 0l3 -6" stroke="#43a047" stroke-width="1.8" stroke-linecap="round"/></g>`;
+    case 'flower':
+      return `<g transform="translate(36 56)">${[0, 72, 144, 216, 288].map((r) => `<ellipse cx="0" cy="-3.2" rx="2.2" ry="3.2" fill="#f48fb1" transform="rotate(${r})"/>`).join('')}<circle r="1.8" fill="#ffeb3b"/></g>`;
+    case 'star':
+      return `<path d="${starPath(64, 56, 5, 2.2)}" fill="#ffd54f" stroke="#c2185b" stroke-width="0.8"/>`;
+    case 'note':
+      return `<g fill="#5e35b1"><ellipse cx="69" cy="62" rx="3" ry="2.2"/><path d="M71.6 62v-11l4 2v3l-3 -1.4v7.4z"/></g>`;
+    case 'leaf':
+      return `<path d="M62 54q8 -6 12 2q-8 4 -12 -2z" fill="#66bb6a" stroke="#2e7d32" stroke-width="0.8"/>`;
+    default:
+      return '';
+  }
+}
+
+/** 中央のうさぎ（顔）。 */
+function rabbit(look: Look): string {
+  return `
+    ${ears(look)}
+    <ellipse cx="50" cy="79" rx="21" ry="18.5" fill="${look.fur}" stroke="${look.ink}" stroke-width="1.8"/>
+    <ellipse cx="38.5" cy="83" rx="4" ry="2.6" fill="#ff8fab" opacity="0.55"/>
+    <ellipse cx="61.5" cy="83" rx="4" ry="2.6" fill="#ff8fab" opacity="0.55"/>
+    ${eyes(look)}
+    ${mouth(look)}
+    ${prop(look)}
+  `;
+}
+
+export function lookOf(num: number): Look {
+  return LOOKS[num] as Look;
+}
+
+/** 通常カードの表面。 */
+export function cardFaceSvg(id: CardId): string {
+  const num = cardNumber(id);
+  const star = cardStar(id);
+  const look = lookOf(num);
+  const c = corner(num, star, look);
+  return svg(
+    `
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="#fffdf8" stroke="#5d4037" stroke-width="2"/>
+    <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="${look.bg}"/>
+    <circle cx="50" cy="72" r="33" fill="#ffffff" opacity="0.55"/>
+    ${rabbit(look)}
+    <g>${c}</g>
+    <g transform="rotate(180 ${W / 2} ${H / 2})">${c}</g>
+  `,
+    'card-face',
+  );
+}
+
+/** ワイルドの代わりに場に置いた特殊カード（as は代わりの数字）。 */
+export function wildFaceSvg(as: number | null): string {
+  const label = as === null ? '★0' : String(as);
+  const badge = `<rect x="56" y="5" width="39" height="25" rx="8" fill="#fff8e1" stroke="#ff8f00" stroke-width="2"/><text x="75.5" y="23.5" text-anchor="middle" font-size="${as === null ? 13 : 19}" font-weight="900" fill="#6a1b9a" font-family="Arial,sans-serif">${label}</text>`;
+  return specialCardSvg(as === null ? 'ワイルド1枚出し' : `ワイルド（${as}の代わり）`, badge);
+}
+
+function iconKiri(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.5"/><text y="5" text-anchor="middle" font-size="15" font-weight="900" fill="#e65100" font-family="Arial,sans-serif">8</text><path d="M-8 7L8 -7" stroke="#d50000" stroke-width="2.4" stroke-linecap="round"/></g>`;
+}
+function iconRevolution(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#fce4ec" stroke="#c2185b" stroke-width="1.5"/><path d="M-5.5 -2a6 6 0 0 1 10 -3M5.5 2a6 6 0 0 1 -10 3" stroke="#ad1457" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M4.8 -8.2l0.6 4l-4 0.2z M-4.8 8.2l-0.6 -4l4 -0.2z" fill="#ad1457"/></g>`;
+}
+function iconWild(x: number, y: number): string {
+  const colors = ['#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa'];
+  const seg = colors
+    .map((col, i) => {
+      const a0 = (i / 6) * Math.PI * 2;
+      const a1 = ((i + 1) / 6) * Math.PI * 2;
+      return `<path d="M0 0L${(10 * Math.cos(a0)).toFixed(2)} ${(10 * Math.sin(a0)).toFixed(2)}A10 10 0 0 1 ${(10 * Math.cos(a1)).toFixed(2)} ${(10 * Math.sin(a1)).toFixed(2)}z" fill="${col}"/>`;
+    })
+    .join('');
+  return `<g transform="translate(${x} ${y})">${seg}<circle r="5.6" fill="#fff"/><text y="4" text-anchor="middle" font-size="10" font-weight="900" fill="#4a148c" font-family="Arial,sans-serif">?</text></g>`;
+}
+function iconDoubleFesta(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/><rect x="-7" y="1" width="4" height="4" fill="#43a047"/><rect x="-2" y="-3" width="4" height="8" fill="#66bb6a"/><rect x="3" y="-7" width="4" height="12" fill="#81c784"/><text x="-4.5" y="-2.5" text-anchor="middle" font-size="6" font-weight="900" fill="#1b5e20" font-family="Arial,sans-serif">+2</text></g>`;
+}
+
+/** 特殊カードの表面（通常カードとは枠も色も違う）。 */
+export function specialCardSvg(caption = 'SPECIAL', overlay = ''): string {
+  const g = nextId('spg');
+  return svg(
+    `
+    <defs>
+      <linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#4a148c"/>
+        <stop offset="0.55" stop-color="#6a1b9a"/>
+        <stop offset="1" stop-color="#283593"/>
+      </linearGradient>
+    </defs>
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="url(#${g})" stroke="#ffca28" stroke-width="3"/>
+    <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="none" stroke="#ffe082" stroke-width="1" stroke-dasharray="3 2"/>
+    <path d="${starPath(15, 15, 6, 2.6)}" fill="#ffd54f"/>
+    <path d="${starPath(85, 15, 6, 2.6)}" fill="#ffd54f"/>
+    <g transform="translate(13.5 -12) scale(0.73)">
+      <ellipse cx="42" cy="44" rx="6" ry="15" fill="#fff8e1" stroke="#ffca28" stroke-width="1.5" transform="rotate(-12 42 58)"/>
+      <ellipse cx="58" cy="44" rx="6" ry="15" fill="#fff8e1" stroke="#ffca28" stroke-width="1.5" transform="rotate(12 58 58)"/>
+      <ellipse cx="50" cy="66" rx="16" ry="13.5" fill="#fff8e1" stroke="#ffca28" stroke-width="1.5"/>
+      <path d="M39 51l3 -8l4 5l4 -8l4 8l4 -5l3 8z" fill="#ffca28" stroke="#ff8f00" stroke-width="1"/>
+      <path d="${starPath(44, 64, 3.2, 1.4)}" fill="#7b1fa2"/>
+      <path d="${starPath(56, 64, 3.2, 1.4)}" fill="#7b1fa2"/>
+      <path d="M46 71q4 4 8 0" stroke="#7b1fa2" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(30 68) scale(1.15) translate(-30 -68)">${iconKiri(30, 68)}</g><g transform="translate(70 68) scale(1.15) translate(-70 -68)">${iconRevolution(70, 68)}</g><g transform="translate(30 101) scale(1.15) translate(-30 -101)">${iconWild(30, 101)}</g><g transform="translate(70 101) scale(1.15) translate(-70 -101)">${iconDoubleFesta(70, 101)}</g>
+    <g font-family="'Hiragino Sans','Yu Gothic',sans-serif" font-size="7" font-weight="700" fill="#fff8e1" text-anchor="middle">
+      <text x="30" y="88">8切り</text><text x="70" y="88">革命</text>
+      <text x="30" y="121">ワイルド</text><text x="70" y="121">Wフェスタ</text>
+    </g>
+    <text x="50" y="133.5" text-anchor="middle" font-size="7" font-weight="900" fill="#ffd54f" font-family="'Hiragino Sans','Yu Gothic',sans-serif">${caption}</text>
+    ${overlay}
+  `,
+    'card-special',
+  );
+}
+
+/** カードの裏面。 */
+export function cardBackSvg(): string {
+  const p = nextId('bk');
+  const mini = (x: number, y: number): string =>
+    `<g transform="translate(${x} ${y})" fill="#7986cb" opacity="0.55"><ellipse cx="-2.2" cy="-5" rx="1.5" ry="4"/><ellipse cx="2.2" cy="-5" rx="1.5" ry="4"/><circle r="3.6"/></g>`;
+  return svg(
+    `
+    <defs>
+      <pattern id="${p}" width="20" height="20" patternUnits="userSpaceOnUse">
+        ${mini(5, 8)}${mini(15, 18)}
+      </pattern>
+    </defs>
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="#1a237e" stroke="#c5cae9" stroke-width="2.5"/>
+    <rect x="7" y="7" width="${W - 14}" height="${H - 14}" rx="6" fill="url(#${p})" stroke="#9fa8da" stroke-width="1"/>
+    <circle cx="50" cy="70" r="25" fill="#283593" stroke="#ffd54f" stroke-width="2"/>
+    <ellipse cx="44" cy="55" rx="4.5" ry="12" fill="#ffffff" transform="rotate(-10 44 64)"/>
+    <ellipse cx="56" cy="55" rx="4.5" ry="12" fill="#ffffff" transform="rotate(10 56 64)"/>
+    <ellipse cx="50" cy="74" rx="12" ry="10.5" fill="#ffffff"/>
+    <circle cx="45.5" cy="72" r="1.8" fill="#1a237e"/><circle cx="54.5" cy="72" r="1.8" fill="#1a237e"/>
+    <path d="M48.5 76h3l-1.5 2z" fill="#f06292"/>
+    <rect x="24" y="100" width="52" height="13" rx="6" fill="#1a237e" stroke="#ffd54f" stroke-width="1"/><text x="50" y="109.6" text-anchor="middle" font-size="8" font-weight="900" fill="#ffd54f" font-family="Arial,sans-serif" letter-spacing="1">RABBIT 8</text>
+  `,
+    'card-back',
+  );
+}

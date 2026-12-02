@@ -1,0 +1,282 @@
+/**
+ * ローカル対戦の進行役。GameState を持ち、人間の操作をエンジンへ渡し、CPUの手番を少し間を置いて進める。
+ */
+
+import type { CardId, Rng } from '../shared/types.js';
+import {
+  abilityAvailability,
+  applyAction,
+  canFesta,
+  canPass,
+  createGame,
+  festaTarget,
+  playOptions,
+  startNextRound,
+  type Action,
+} from '../shared/game/engine.js';
+import { decideCpuAction, fallbackAction } from '../shared/game/cpu.js';
+import type { GameState } from '../shared/game/state.js';
+import { toPlayerView } from '../shared/game/view.js';
+import { seededRng } from '../shared/rules/rng.js';
+import { renderGame, type Controls, type UiState } from './ui/gameView.js';
+import { CPU_NAMES, SPEED_MS, type AppSettings, type Speed } from './ui/settings.js';
+
+const HUMAN = 0;
+
+export interface GameApp {
+  destroy(): void;
+}
+
+export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: () => void): GameApp {
+  const rng: Rng = settings.seed !== null ? seededRng(settings.seed) : Math.random;
+  const cpuRng: Rng = settings.seed !== null ? seededRng(settings.seed + 1) : Math.random;
+  const makeState = (): GameState =>
+    createGame(
+      [{ name: settings.playerName, isCpu: false }, ...CPU_NAMES.slice(0, settings.cpuCount).map((name) => ({ name, isCpu: true }))],
+      settings.rules,
+      rng,
+    );
+  let state = makeState();
+  const ui: UiState = { selected: [], fromDiscard: 0, wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false };
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  // デバッグ・確認用（Playwright などから状態を読む）
+  (window as unknown as { __rabbit8?: unknown }).__rabbit8 = { get state() { return state; } };
+
+  function isMyTurn(): boolean {
+    const me = state.players[HUMAN];
+    return (state.phase === 'build' || state.phase === 'play') && state.turn === HUMAN && me !== undefined && !me.out;
+  }
+
+  function hasAnyPlay(): boolean {
+    const hand = state.players[HUMAN]?.hand ?? [];
+    const n = hand.length;
+    for (let a = 0; a < n; a++) {
+      if (playOptions(state, HUMAN, [hand[a] as CardId], false).length) return true;
+      for (let b = a + 1; b < n; b++) {
+        if (playOptions(state, HUMAN, [hand[a] as CardId, hand[b] as CardId], false).length) return true;
+        for (let c = b + 1; c < n; c++) {
+          if (playOptions(state, HUMAN, [hand[a] as CardId, hand[b] as CardId, hand[c] as CardId], false).length) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function controls(): Controls {
+    const myTurn = isMyTurn();
+    const me = state.players[HUMAN];
+    const k = ui.selected.length;
+    const minM = Math.max(0, k - state.deck.length);
+    const maxM = Math.min(k, state.discard.length);
+    if (ui.fromDiscard > maxM) ui.fromDiscard = maxM;
+    if (ui.fromDiscard < minM) ui.fromDiscard = minM;
+    const playChoices = myTurn && state.phase === 'play' && (ui.selected.length > 0 || ui.wildMode) ? playOptions(state, HUMAN, ui.selected, ui.wildMode) : [];
+    const target = myTurn && state.phase === 'play' ? festaTarget(state) : null;
+    const festaUsable = target !== null && me !== undefined && me.hand.some((id) => canFesta(state, HUMAN, id));
+    const rule = state.options.passDraw;
+    const passOk = myTurn && canPass(state, HUMAN);
+    return {
+      myTurn,
+      buildMinFromDiscard: minM,
+      buildMaxFromDiscard: maxM,
+      buildValid: myTurn && state.phase === 'build' && minM <= maxM,
+      playChoices,
+      canFesta: myTurn && !ui.wildMode && ui.selected.length === 1 && canFesta(state, HUMAN, ui.selected[0] as CardId),
+      festaTarget: festaUsable ? target : null,
+      abilities: abilityAvailability(state, HUMAN),
+      canPass: passOk,
+      passDraw: {
+        none: passOk && !(rule === 'swap' && (state.deck.length > 0 || state.discard.length > 0)),
+        deck: passOk && rule !== 'none' && state.deck.length > 0,
+        discard: passOk && rule !== 'none' && state.discard.length > 0,
+      },
+      anyPlay: myTurn && state.phase === 'play' ? hasAnyPlay() : false,
+    };
+  }
+
+  function render(): void {
+    renderGame(root, toPlayerView(state, HUMAN), ui, controls());
+  }
+
+  function resetSelection(): void {
+    ui.selected = [];
+    ui.fromDiscard = 0;
+    ui.wildMode = false;
+    ui.dialog = null;
+  }
+
+  function human(action: Action): void {
+    const r = applyAction(state, HUMAN, action, rng);
+    if (!r.ok) {
+      ui.flash = r.message;
+      render();
+      return;
+    }
+    ui.flash = null;
+    resetSelection();
+    afterChange();
+  }
+
+  function afterChange(): void {
+    if (isMyTurn() || state.phase === 'roundEnd' || state.phase === 'gameOver') {
+      ui.skipping = false;
+    }
+    render();
+    schedule();
+  }
+
+  function schedule(): void {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+    if (state.phase !== 'build' && state.phase !== 'play') return;
+    const p = state.players[state.turn];
+    if (p === undefined || !p.isCpu) return;
+    timer = setTimeout(cpuStep, ui.skipping ? 0 : SPEED_MS[ui.speed]);
+  }
+
+  function cpuStep(): void {
+    timer = null;
+    if (state.phase !== 'build' && state.phase !== 'play') return;
+    const p = state.turn;
+    if (!(state.players[p]?.isCpu ?? false)) return;
+    const action = decideCpuAction(state, p, cpuRng);
+    const r = applyAction(state, p, action, rng);
+    if (!r.ok) {
+      console.warn('CPU action rejected', r, action);
+      applyAction(state, p, fallbackAction(state, p), rng);
+    }
+    afterChange();
+  }
+
+  function onClick(ev: MouseEvent): void {
+    const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (el === null || (el as HTMLButtonElement).disabled) return;
+    const act = el.dataset.act;
+    switch (act) {
+      case 'card': {
+        if (!isMyTurn()) return;
+        const id = Number(el.dataset.id);
+        if (state.pendingSwap) {
+          ui.selected = ui.selected[0] === id ? [] : [id];
+        } else if (ui.selected.includes(id)) {
+          ui.selected = ui.selected.filter((x) => x !== id);
+        } else if (state.phase === 'build' || ui.selected.length < 3) {
+          ui.selected = [...ui.selected, id];
+        } else {
+          ui.flash = '一度に出せるのは3枚までです';
+        }
+        if (state.phase === 'play' && ui.flash === '一度に出せるのは3枚までです' && ui.selected.length < 3) ui.flash = null;
+        render();
+        return;
+      }
+      case 'clear-sel':
+        ui.selected = [];
+        render();
+        return;
+      case 'm-inc':
+        ui.fromDiscard += 1;
+        render();
+        return;
+      case 'm-dec':
+        ui.fromDiscard -= 1;
+        render();
+        return;
+      case 'build-confirm':
+        human({ type: 'build', discard: ui.selected, fromDiscard: ui.fromDiscard });
+        return;
+      case 'play': {
+        const c = controls().playChoices[Number(el.dataset.idx)];
+        if (c === undefined) return;
+        human({ type: 'play', cards: ui.selected, wild: ui.wildMode, kind: c.kind, wildAs: c.wildAs });
+        return;
+      }
+      case 'festa':
+        human({ type: 'festa', card: ui.selected[0] as CardId });
+        return;
+      case 'special-open':
+        ui.dialog = 'special';
+        render();
+        return;
+      case 'ability': {
+        const a = el.dataset.ability;
+        if (a === 'wild') {
+          ui.wildMode = true;
+          ui.dialog = null;
+          ui.flash = null;
+          render();
+        } else if (a === 'kiri' || a === 'revolution' || a === 'doubleFesta') {
+          human({ type: 'special', ability: a });
+        }
+        return;
+      }
+      case 'wild-cancel':
+        ui.wildMode = false;
+        render();
+        return;
+      case 'pass-open':
+        ui.dialog = 'pass';
+        render();
+        return;
+      case 'pass': {
+        const d = el.dataset.draw;
+        human({ type: 'pass', draw: d === 'deck' || d === 'discard' ? d : 'none' });
+        return;
+      }
+      case 'swap':
+        human({ type: 'swapDiscard', card: ui.selected[0] as CardId });
+        return;
+      case 'discard-view':
+        ui.dialog = 'discardPile';
+        render();
+        return;
+      case 'close':
+        ui.dialog = null;
+        render();
+        return;
+      case 'speed':
+        ui.speed = (el.dataset.speed as Speed) ?? 'normal';
+        render();
+        schedule();
+        return;
+      case 'skip':
+        ui.skipping = true;
+        render();
+        schedule();
+        return;
+      case 'next-round':
+        startNextRound(state, rng);
+        resetSelection();
+        afterChange();
+        return;
+      case 'new-game':
+        state = makeState();
+        resetSelection();
+        afterChange();
+        return;
+      case 'to-start':
+        destroy();
+        onExit();
+        return;
+      default:
+    }
+  }
+
+  function onKey(ev: KeyboardEvent): void {
+    if (ev.key === 'Escape' && ui.dialog !== null) {
+      ui.dialog = null;
+      render();
+    }
+  }
+
+  function destroy(): void {
+    if (timer !== null) clearTimeout(timer);
+    root.removeEventListener('click', onClick);
+    window.removeEventListener('keydown', onKey);
+  }
+
+  root.addEventListener('click', onClick);
+  window.addEventListener('keydown', onKey);
+  afterChange();
+  return { destroy };
+}

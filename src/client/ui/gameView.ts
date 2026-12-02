@@ -1,0 +1,365 @@
+/**
+ * ゲーム画面のHTMLを組み立てる。状態は持たない（app.ts が PlayerView・操作可否・UI状態を渡す）。
+ * ボタンやカードには data-act を付け、app.ts がイベント委譲で受ける。
+ */
+
+import type { Ability, CardId } from '../../shared/types.js';
+import { ABILITY_LABELS } from '../../shared/types.js';
+import { cardNumber, cardStar, KIRI_STAR_LIMIT } from '../../shared/rules/cards.js';
+import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
+import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
+import type { AbilityAvailability } from '../../shared/game/engine.js';
+import type { LogEntry } from '../../shared/game/state.js';
+import { cardBackSvg, cardFaceSvg, specialCardSvg, wildFaceSvg } from './cardArt.js';
+import type { Speed } from './settings.js';
+
+export type Dialog = null | 'special' | 'pass' | 'discardPile';
+
+export interface UiState {
+  selected: CardId[];
+  fromDiscard: number;
+  wildMode: boolean;
+  dialog: Dialog;
+  flash: string | null;
+  speed: Speed;
+  skipping: boolean;
+}
+
+export interface Controls {
+  readonly myTurn: boolean;
+  readonly buildMinFromDiscard: number;
+  readonly buildMaxFromDiscard: number;
+  readonly buildValid: boolean;
+  readonly playChoices: readonly Combo[];
+  readonly canFesta: boolean;
+  readonly festaTarget: number | null;
+  readonly abilities: AbilityAvailability;
+  readonly canPass: boolean;
+  readonly passDraw: { readonly deck: boolean; readonly discard: boolean; readonly none: boolean };
+  readonly anyPlay: boolean;
+}
+
+const PLAYER_COLORS = ['#e67e22', '#3498db', '#9b59b6', '#16a085', '#c0392b'];
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+}
+
+function hearts(lives: number, max: number): string {
+  let s = '';
+  for (let i = 0; i < Math.max(max, lives); i++) {
+    s += `<span class="heart ${i < lives ? 'full' : 'empty'}">${i < lives ? '♥' : '♡'}</span>`;
+  }
+  return `<span class="hearts" title="ライフ${lives}">${s}</span>`;
+}
+
+function specialBadge(p: PublicPlayerView): string {
+  if (p.specialHeld) {
+    return `<span class="sp-badge held" title="特殊カードを手元に持っている">特殊カード：未使用</span>`;
+  }
+  return `<span class="sp-badge used" title="特殊カードを使った">特殊：${p.usedAbility ? ABILITY_LABELS[p.usedAbility] : '使用済'}</span>`;
+}
+
+function statusOf(v: PlayerView, p: PublicPlayerView): string {
+  if (p.finishRank !== null) return `<span class="status out">${p.finishRank}番目に上がり</span>`;
+  if (v.phase === 'build') return p.built ? `<span class="status">構築済み</span>` : `<span class="status">構築待ち</span>`;
+  return '';
+}
+
+function opponent(v: PlayerView, p: PublicPlayerView): string {
+  const backs = Array.from({ length: Math.min(p.handCount, 12) }, () => `<span class="mini-back">${cardBackSvg()}</span>`).join('');
+  const turn = v.turn === p.index && (v.phase === 'build' || v.phase === 'play');
+  return `
+    <div class="opp ${turn ? 'turn' : ''} ${p.out ? 'is-out' : ''}" style="--pc:${PLAYER_COLORS[p.index % 5]}" data-testid="opp-${p.index}">
+      <div class="opp-head">
+        <span class="pname">${esc(p.name)}</span>
+        ${v.parent === p.index ? '<span class="tag parent">親</span>' : ''}
+        ${turn ? '<span class="tag turn-tag">手番</span>' : ''}
+      </div>
+      <div class="opp-row">${hearts(p.lives, v.options.startingLives)} <span class="count">手札 <b>${p.handCount}</b>枚</span></div>
+      <div class="mini-hand">${backs}</div>
+      <div class="opp-row">${specialBadge(p)} ${statusOf(v, p)}</div>
+    </div>`;
+}
+
+function fieldView(v: PlayerView): string {
+  const f = v.field;
+  if (f === null) {
+    const leader = v.players[v.turn];
+    const text = v.phase === 'play' ? `場は空です。${leader ? esc(leader.name) : ''}が出す番` : v.phase === 'build' ? '手札構築フェーズ' : '';
+    return `<div class="field empty"><div class="field-label">${text}</div></div>`;
+  }
+  const cards = f.cards.map((c) => `<div class="card on-field">${c.id === null ? wildFaceSvg(c.as) : cardFaceSvg(c.id)}</div>`).join('');
+  const owner = v.players[f.owner];
+  const desc =
+    f.low === null
+      ? 'ワイルド1枚出し'
+      : f.kind === 'single'
+        ? `${f.low}の1枚出し`
+        : f.kind === 'same'
+          ? `${f.low}の${f.size === 2 ? 'ペア' : '3枚'}`
+          : `${f.low}〜${f.top}の階段（${f.size}枚）`;
+  return `
+    <div class="field">
+      <div class="field-cards">${cards}</div>
+      <div class="field-label"><b>${desc}</b>　強さ ★${f.strength}　<span class="muted">出した人：${owner ? esc(owner.name) : ''}・パス${v.passCount}</span></div>
+    </div>`;
+}
+
+function pileView(v: PlayerView): string {
+  const top = v.discard[v.discard.length - 1];
+  return `
+    <div class="piles">
+      <div class="pile">
+        <div class="card pile-card">${cardBackSvg()}</div>
+        <div class="pile-label">山札 <b data-testid="deck-count">${v.deckCount}</b>枚</div>
+      </div>
+      <div class="pile">
+        <div class="card pile-card">${top !== undefined ? cardFaceSvg(top) : '<div class="empty-slot">なし</div>'}</div>
+        <div class="pile-label">捨て札 <b>${v.discard.length}</b>枚 <button class="link" data-act="discard-view">一覧</button></div>
+      </div>
+      <div class="pile removed"><div class="pile-label muted">除外 ${v.removedCount}枚</div></div>
+    </div>`;
+}
+
+function logView(log: readonly LogEntry[], v: PlayerView): string {
+  const items = log
+    .slice(-250)
+    .map((e) => {
+      const color = e.player !== null ? PLAYER_COLORS[e.player % 5] : '#8d6e63';
+      return `<li class="log-${e.kind}" style="--pc:${color}">${esc(e.text)}</li>`;
+    })
+    .join('');
+  return `<aside class="log"><h3>ログ <span class="muted">第${v.roundNo}ラウンド</span></h3><ol id="log-list">${items}</ol></aside>`;
+}
+
+function handView(v: PlayerView, ui: UiState, c: Controls): string {
+  const sorted = [...v.myHand].sort((a, b) => a - b);
+  const sel = new Set(ui.selected);
+  const cards = sorted
+    .map((id) => {
+      const order = ui.selected.indexOf(id);
+      const festaHint = c.myTurn && c.festaTarget !== null && cardNumber(id) === c.festaTarget && v.phase === 'play';
+      return `<button class="card in-hand ${sel.has(id) ? 'selected' : ''} ${festaHint ? 'festa-hint' : ''}" data-act="card" data-id="${id}" title="${cardNumber(id)}（★${cardStar(id)}）">
+        ${cardFaceSvg(id)}${v.phase === 'build' && order >= 0 ? `<span class="sel-order">${order + 1}</span>` : ''}
+      </button>`;
+    })
+    .join('');
+  return `<div class="hand" data-testid="hand">${cards || '<div class="muted">手札なし</div>'}</div>`;
+}
+
+function mySpecial(v: PlayerView, me: PublicPlayerView, c: Controls, ui: UiState): string {
+  if (!me.specialHeld) {
+    return `<div class="my-special used"><div class="card small dim">${specialCardSvg('使用済み')}</div><div class="muted">特殊：${me.usedAbility ? ABILITY_LABELS[me.usedAbility] : '使用済'}</div></div>`;
+  }
+  const usable = c.myTurn && v.phase === 'play' && (c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.doubleFesta);
+  return `<div class="my-special ${ui.wildMode ? 'wild-on' : ''}">
+    <button class="card small ${usable ? 'usable' : ''}" data-act="special-open" ${usable ? '' : 'disabled'} title="特殊カード（手元）">${specialCardSvg(ui.wildMode ? 'ワイルドで使う' : '手元の特殊カード')}</button>
+    <div class="muted">${v.options.specialInHand ? '手札に数える' : '手元（出し切り不要）'}</div>
+  </div>`;
+}
+
+function buildControls(v: PlayerView, ui: UiState, c: Controls): string {
+  if (!c.myTurn) {
+    const p = v.players[v.turn];
+    return `<div class="hint">${p ? esc(p.name) : ''}が手札構築中…</div>`;
+  }
+  const k = ui.selected.length;
+  const m = ui.fromDiscard;
+  return `
+    <div class="hint">手札構築：捨てるカードを選んでください（0枚も可）。選んだ順に捨て札の山へ置き、最後に選んだカードが一番上になります。</div>
+    <div class="build-row">
+      <span>捨てる：<b>${k}</b>枚</span>
+      <span class="draw-pick">引く先：捨て札の山の上から
+        <button class="mini" data-act="m-dec" ${m <= c.buildMinFromDiscard ? 'disabled' : ''}>−</button>
+        <b data-testid="from-discard">${m}</b>
+        <button class="mini" data-act="m-inc" ${m >= c.buildMaxFromDiscard ? 'disabled' : ''}>＋</button>
+        枚、山札から <b>${k - m}</b>枚</span>
+      <button class="primary" data-act="build-confirm" ${c.buildValid ? '' : 'disabled'}>確定（${k === 0 ? '交換しない' : `${k}枚捨てて${k}枚引く`}）</button>
+      ${k > 0 ? '<button data-act="clear-sel">選択を解除</button>' : ''}
+    </div>`;
+}
+
+function playControls(v: PlayerView, ui: UiState, c: Controls): string {
+  if (!c.myTurn) {
+    const p = v.players[v.turn];
+    return `<div class="hint">${p ? esc(p.name) : ''}の番です…</div>`;
+  }
+  if (v.pendingSwap) {
+    return `<div class="hint">捨てるカードを1枚選んでください。</div>
+      <div class="action-row"><button class="primary" data-act="swap" ${ui.selected.length === 1 ? '' : 'disabled'}>このカードを捨てる</button></div>`;
+  }
+  const playButtons =
+    c.playChoices.length <= 1
+      ? `<button class="primary" data-act="play" data-idx="0" ${c.playChoices.length === 1 ? '' : 'disabled'} data-testid="play-btn">${c.playChoices.length === 1 ? `出す：${describeCombo(c.playChoices[0] as Combo)}` : '出す'}</button>`
+      : c.playChoices.map((combo, i) => `<button class="primary" data-act="play" data-idx="${i}">出す：${describeCombo(combo)}</button>`).join('');
+  const f = v.field;
+  let need: string;
+  if (f === null) {
+    need = v.continuing ? '革命を使いました。続けて出してください。' : 'あなたが出す番です（場は空）。1枚出し・階段（2〜3枚）・同じ数字（2〜3枚）から選んで出してください。';
+  } else {
+    need = `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数の組なら出せます。`;
+    if (!c.anyPlay) need += ' 出せる組がありません。';
+    if (c.festaTarget !== null) need += ` フェスタ：${c.festaTarget}を足せます（光っているカード）。`;
+    if (v.continuing) need = '革命を使いました。続けて出すか、パスしてください。 ' + need;
+  }
+  return `
+    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（カードを選ばなければワイルド1枚出し★0）。 ' : ''}${need}</div>
+    <div class="action-row">
+      ${playButtons}
+      <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${c.festaTarget !== null ? `（${c.festaTarget}を足す）` : ''}</button>
+      <button class="special-btn" data-act="special-open" ${c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.doubleFesta ? '' : 'disabled'} data-testid="special-btn">特殊カード</button>
+      ${ui.wildMode ? '<button data-act="wild-cancel">ワイルドをやめる</button>' : ''}
+      <button class="pass-btn" data-act="pass-open" ${c.canPass ? '' : 'disabled'} data-testid="pass-btn">パス</button>
+      ${ui.selected.length > 0 ? '<button data-act="clear-sel">選択を解除</button>' : ''}
+    </div>`;
+}
+
+const ABILITY_HELP: Readonly<Record<Ability, string>> = {
+  kiri: `場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のとき、場を流してあなたが次を出す。`,
+  revolution: 'このラウンドの間、強さが逆転（★が低いほど強い）。使った後も続けて出せる。',
+  wild: 'どのカードの代わりにもなる。組の一部にするか、1枚出し（★0）として出す。',
+  doubleFesta: '場が1枚のとき、次とさらに次の数字の2枚を足して3枚の階段にする。これで上がってもよい。',
+};
+
+const ABILITY_ICON: Readonly<Record<Ability, string>> = { kiri: '✂8', revolution: '⟲', wild: '？', doubleFesta: '+2' };
+
+function specialDialog(v: PlayerView, c: Controls): string {
+  const allowed = v.options.allowedAbilities;
+  const items = (['kiri', 'revolution', 'wild', 'doubleFesta'] as const)
+    .map((a) => {
+      const ok = c.abilities[a];
+      const reason = !allowed.includes(a) ? '（この設定では使えません）' : ok ? '' : '（いまは使えません）';
+      return `<button class="ability ability-${a}" data-act="ability" data-ability="${a}" ${ok ? '' : 'disabled'} data-testid="ability-${a}">
+        <span class="ab-icon">${ABILITY_ICON[a]}</span>
+        <span class="ab-text"><b>${ABILITY_LABELS[a]}</b> ${reason}<br><small>${ABILITY_HELP[a]}</small></span>
+      </button>`;
+    })
+    .join('');
+  return modal(
+    `<h2>特殊カード：能力を1つ選ぶ</h2>
+     <div class="special-layout"><div class="card big">${specialCardSvg('能力を1つ選ぶ')}</div><div class="abilities">${items}</div></div>
+     <div class="action-row"><button data-act="close">やめる</button></div>`,
+    'special-dialog',
+  );
+}
+
+function passDialog(v: PlayerView, c: Controls): string {
+  const top = v.discard[v.discard.length - 1];
+  const rule = v.options.passDraw;
+  const note = rule === 'swap' ? '（試験用ルール：1枚引いて、そのあと1枚捨てます）' : rule === 'none' ? '（この設定では引けません）' : '（引かなくてもよい。引くと手札が増えます）';
+  return modal(
+    `<h2>パス：1枚引きますか？</h2><p class="muted">${note}</p>
+     <div class="pass-options">
+       <button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">引かない</button>
+       <button data-act="pass" data-draw="deck" ${c.passDraw.deck ? '' : 'disabled'}><span class="card tiny">${cardBackSvg()}</span>山札から1枚</button>
+       <button data-act="pass" data-draw="discard" ${c.passDraw.discard ? '' : 'disabled'}><span class="card tiny">${top !== undefined ? cardFaceSvg(top) : ''}</span>捨て札の一番上</button>
+     </div>
+     <div class="action-row"><button data-act="close">やめる</button></div>`,
+    'pass-dialog',
+  );
+}
+
+function discardDialog(v: PlayerView): string {
+  const cards = [...v.discard]
+    .reverse()
+    .map((id, i) => `<div class="card small">${cardFaceSvg(id)}${i === 0 ? '<span class="top-tag">一番上</span>' : ''}</div>`)
+    .join('');
+  return modal(
+    `<h2>捨て札の山（${v.discard.length}枚・左が一番上）</h2><p class="muted">捨て札は表向きなので、全員が見られる情報として一覧できます。</p><div class="pile-list">${cards}</div><div class="action-row"><button data-act="close">閉じる</button></div>`,
+    'discard-dialog',
+  );
+}
+
+function modal(inner: string, cls: string): string {
+  return `<div class="overlay"><div class="modal ${cls}">${inner}</div></div>`;
+}
+
+function livesTable(v: PlayerView): string {
+  const rows = v.players
+    .map((p) => {
+      const isLoser = v.lastRound?.loser === p.index;
+      const rank = v.lastRound?.finishOrder.indexOf(p.index) ?? -1;
+      return `<tr class="${isLoser ? 'loser' : ''}"><td style="color:${PLAYER_COLORS[p.index % 5]}"><b>${esc(p.name)}</b></td><td>${rank >= 0 ? `${rank + 1}番目に上がり` : '最後まで残った'}</td><td>${hearts(p.lives, v.options.startingLives)}</td></tr>`;
+    })
+    .join('');
+  return `<table class="result-table"><thead><tr><th>プレイヤー</th><th>このラウンド</th><th>ライフ</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function roundResultDialog(v: PlayerView): string {
+  const r = v.lastRound;
+  if (r === null) return '';
+  const loser = v.players[r.loser];
+  return modal(
+    `<h2>第${r.roundNo}ラウンド 結果</h2>
+     <p class="big-msg"><b>${loser ? esc(loser.name) : ''}</b> が最後まで残り、ライフを1つ失いました。</p>
+     ${livesTable(v)}
+     <p class="muted">次のラウンドは ${loser ? esc(loser.name) : ''} が親です。</p>
+     <div class="action-row"><button class="primary" data-act="next-round" data-testid="next-round">次のラウンドへ</button></div>`,
+    'round-dialog',
+  );
+}
+
+function gameOverDialog(v: PlayerView): string {
+  const loser = v.loser !== null ? v.players[v.loser] : undefined;
+  const me = v.players[v.viewer];
+  const iWon = v.loser !== v.viewer;
+  const winners = v.players.filter((p) => p.index !== v.loser).map((p) => esc(p.name)).join('・');
+  return modal(
+    `<div class="game-over ${iWon ? 'win' : 'lose'}">
+      <h2>ゲーム終了</h2>
+      <div class="go-rabbit">${iWon ? '🎉' : '💧'}</div>
+      <p class="big-msg">${loser ? esc(loser.name) : ''} のライフが0になりました。<br><b>${iWon ? `${me ? esc(me.name) : ''}の勝ち！` : `${me ? esc(me.name) : ''}の負け…`}</b></p>
+      <p>勝ち：${winners}</p>
+      ${livesTable(v)}
+      <p class="muted">全${v.roundNo}ラウンド</p>
+      <div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じ設定でもう一度</button><button data-act="to-start">開始画面へ</button></div>
+    </div>`,
+    'gameover-dialog',
+  );
+}
+
+export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Controls): void {
+  const me = v.players[v.viewer] as PublicPlayerView;
+  const opps = v.players.filter((p) => p.index !== v.viewer);
+  const phaseLabel = v.phase === 'build' ? '手札構築フェーズ' : v.phase === 'play' ? '大富豪フェーズ' : v.phase === 'roundEnd' ? 'ラウンド終了' : 'ゲーム終了';
+  const controls = v.phase === 'build' ? buildControls(v, ui, c) : v.phase === 'play' ? playControls(v, ui, c) : '';
+  let dialog = '';
+  if (v.phase === 'roundEnd') dialog = roundResultDialog(v);
+  else if (v.phase === 'gameOver') dialog = gameOverDialog(v);
+  else if (ui.dialog === 'special') dialog = specialDialog(v, c);
+  else if (ui.dialog === 'pass') dialog = passDialog(v, c);
+  if (ui.dialog === 'discardPile') dialog = discardDialog(v);
+
+  root.innerHTML = `
+  <div class="table ${v.revolution ? 'revolution' : ''}">
+    <header class="topbar">
+      <div class="title">ラビットエイト <span class="muted">第${v.roundNo}ラウンド・${phaseLabel}</span></div>
+      ${v.revolution ? '<div class="rev-banner" data-testid="rev-banner">革命中！ ★が低いほど強い</div>' : ''}
+      <div class="speed">CPUの速さ：
+        ${(['slow', 'normal', 'fast'] as const).map((s) => `<button class="mini ${ui.speed === s ? 'on' : ''}" data-act="speed" data-speed="${s}">${s === 'slow' ? 'ゆっくり' : s === 'normal' ? 'ふつう' : 'はやい'}</button>`).join('')}
+        <button class="mini" data-act="skip" ${c.myTurn ? 'disabled' : ''} title="自分の番までCPUを一気に進める">⏩ スキップ</button>
+      </div>
+    </header>
+    <section class="opponents">${opps.map((p) => opponent(v, p)).join('')}</section>
+    <section class="center">
+      ${pileView(v)}
+      ${fieldView(v)}
+    </section>
+    ${logView(v.log, v)}
+    <section class="me ${c.myTurn ? 'turn' : ''}" style="--pc:${PLAYER_COLORS[me.index % 5]}">
+      <div class="me-info">
+        <div class="pname">${esc(me.name)} ${v.parent === me.index ? '<span class="tag parent">親</span>' : ''} ${c.myTurn ? '<span class="tag turn-tag">あなたの番</span>' : ''}</div>
+        <div>${hearts(me.lives, v.options.startingLives)} 手札 <b>${me.handCount}</b>枚 ${statusOf(v, me)}</div>
+        ${mySpecial(v, me, c, ui)}
+      </div>
+      <div class="me-main">
+        <div class="controls">${controls}${ui.flash ? `<div class="flash">${esc(ui.flash)}</div>` : ''}</div>
+        ${handView(v, ui, c)}
+      </div>
+    </section>
+    ${dialog}
+  </div>`;
+  const list = root.querySelector('#log-list');
+  if (list) list.scrollTop = list.scrollHeight;
+}

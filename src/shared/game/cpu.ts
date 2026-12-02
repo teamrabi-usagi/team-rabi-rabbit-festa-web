@@ -42,6 +42,7 @@ interface Abilities {
 }
 
 const KIRI_LEAD_BONUS = 0.6;
+const BUILD_MARGIN = 0.2;
 const DP_MAX = 14;
 
 function strOf(tokens: readonly number[]): number {
@@ -254,7 +255,8 @@ function decideBuild(state: GameState, p: PlayerState, rng: Rng): Action {
     E += sc(h0.concat([sample(pool, rng)])) - s0;
   }
   E = ns > 0 ? E / ns : 0;
-  let D = keep.filter(([v]) => v < E).map(([, id]) => id);
+  // 引いたカードは読めない分だけ割り引く（シミュレーターより慎重に。強い1枚を捨てすぎないように）。
+  let D = keep.filter(([v]) => v < E - BUILD_MARGIN).map(([, id]) => id);
   const supply = state.deck.length + state.discard.length;
   D = D.slice(0, supply);
   if (D.length === 0) {
@@ -441,3 +443,6 @@ export function fallbackAction(state: GameState, playerIndex: number): Action {
   }
   return { type: 'play', cards: [], wild: true };
 }
+
+/** テスト用に内部の評価関数を公開する。 */
+export const __cpuInternals = { dp, hv, SP };
