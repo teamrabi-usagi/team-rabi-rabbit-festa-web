@@ -93,15 +93,15 @@ describe('出す・パス・場の流れ', () => {
     expect(applyAction(s, 0, { type: 'pass' }).ok).toBe(false);
   });
 
-  it('全員がパスしたら場を流し、最後に出した人から次を出す。出したカードは除外', () => {
+  it('全員がパスしたら場を流し、最後に出した人から次を出す。出したカードは捨て札の山の一番上へ', () => {
     const s = playState([[card(10), card(9, 0)], [card(8, 0), card(4, 0)], [card(3, 0), card(2, 0)]]);
     act(s, 0, { type: 'play', cards: [card(10)] });
     act(s, 1, { type: 'pass', draw: 'deck' });
     act(s, 2, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(0);
-    expect(s.removed).toContain(card(10));
-    expect(s.discard).not.toContain(card(10));
+    expect(s.discard.at(-1)).toBe(card(10));
+    expect(s.played).toEqual([]);
   });
 
   it('パスした人も、場が流れる前に手番が来たら出してよい', () => {
@@ -131,50 +131,49 @@ describe('出す・パス・場の流れ', () => {
     expect(s.turn).toBe(1);
   });
 
-  it('既定（passDraw=forced）：パスしたら必ず1枚引く。引く先は山札か捨て札の山の一番上から選ぶ', () => {
+  it('既定（passDraw=forced）：パスしたら山札から自動で1枚引く（捨て札の山からは引けない）', () => {
     const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]]);
     act(s, 0, { type: 'play', cards: [card(10)] });
-    // 引かないパスはできない
-    expect(applyAction(s, 1, { type: 'pass' }).ok).toBe(false);
+    // 引かないパス・捨て札の山から引くパスはできない
     expect(applyAction(s, 1, { type: 'pass', draw: 'none' }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'pass', draw: 'discard' as never }).ok).toBe(false);
     expect(s.turn).toBe(1);
-    const top = s.discard[s.discard.length - 1]!;
-    act(s, 1, { type: 'pass', draw: 'discard' });
-    expect(s.players[1]!.hand).toEqual([card(8, 0), top]);
+    const discardN = s.discard.length;
     const deckN = s.deck.length;
     const deckTop = s.deck[deckN - 1]!;
-    act(s, 2, { type: 'pass', draw: 'deck' });
+    // draw を省略すると山札から引く
+    act(s, 1, { type: 'pass' });
     expect(s.deck.length).toBe(deckN - 1);
-    expect(s.players[2]!.hand).toEqual([card(3, 0), deckTop]);
+    expect(s.players[1]!.hand).toEqual([card(8, 0), deckTop]);
+    expect(s.discard.length).toBe(discardN);
+    act(s, 2, { type: 'pass', draw: 'deck' });
+    expect(s.deck.length).toBe(deckN - 2);
+    expect(s.log.at(-2)!.text).toContain('パスして山札から1枚引いた');
   });
 
-  it('既定（passDraw=forced）：片方が空なら、もう片方から引く', () => {
-    const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]]);
-    s.discard = [];
-    act(s, 0, { type: 'play', cards: [card(10)] });
-    expect(applyAction(s, 1, { type: 'pass', draw: 'discard' }).ok).toBe(false);
-    expect(applyAction(s, 1, { type: 'pass' }).ok).toBe(false);
-    act(s, 1, { type: 'pass', draw: 'deck' });
-    expect(s.players[1]!.hand).toHaveLength(2);
-  });
-
-  it('既定（passDraw=forced）：山札も捨て札の山も空なら引かずにパスする', () => {
+  it('既定（passDraw=forced）：山札が0枚なら、捨て札の山にカードがあってもパスで引かない', () => {
     const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]]);
     s.deck = [];
-    s.discard = [];
+    expect(s.discard.length).toBeGreaterThan(0);
+    const pile = [...s.discard];
     act(s, 0, { type: 'play', cards: [card(10)] });
     expect(applyAction(s, 1, { type: 'pass', draw: 'deck' }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'pass', draw: 'discard' as never }).ok).toBe(false);
     act(s, 1, { type: 'pass' });
     expect(s.players[1]!.hand).toEqual([card(8, 0)]);
-    expect(s.turn).toBe(2);
+    act(s, 2, { type: 'pass', draw: 'none' });
+    expect(s.players[2]!.hand).toEqual([card(3, 0)]);
+    // 捨て札の山は山札に戻らない（リシャッフルしない）。流れた場のカードが上に重なるだけ
+    expect(s.deck).toEqual([]);
+    expect(s.discard).toEqual([...pile, card(10)]);
   });
 
-  it("passDraw='optional'：パスしたら山札か捨て札の山の一番上から1枚引ける（引かなくてもよい）", () => {
+  it("passDraw='optional'：パスしたら山札から1枚引ける（引かなくてもよい。捨て札の山からは引けない）", () => {
     const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]], { rules: { passDraw: 'optional' } });
     act(s, 0, { type: 'play', cards: [card(10)] });
-    const top = s.discard[s.discard.length - 1]!;
-    act(s, 1, { type: 'pass', draw: 'discard' });
-    expect(s.players[1]!.hand).toContain(top);
+    expect(applyAction(s, 1, { type: 'pass', draw: 'discard' as never }).ok).toBe(false);
+    act(s, 1, { type: 'pass' });
+    expect(s.players[1]!.hand).toEqual([card(8, 0)]);
     const deckN = s.deck.length;
     act(s, 2, { type: 'pass', draw: 'deck' });
     expect(s.deck.length).toBe(deckN - 1);
@@ -188,8 +187,8 @@ describe('出す・パス・場の流れ', () => {
 
     const w = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]], { rules: { passDraw: 'swap' } });
     act(w, 0, { type: 'play', cards: [card(10)] });
-    expect(applyAction(w, 1, { type: 'pass' }).ok).toBe(false);
-    act(w, 1, { type: 'pass', draw: 'deck' });
+    expect(applyAction(w, 1, { type: 'pass', draw: 'none' }).ok).toBe(false);
+    act(w, 1, { type: 'pass' });
     expect(w.pendingSwap).toBe(true);
     expect(w.turn).toBe(1);
     act(w, 1, { type: 'swapDiscard', card: card(8, 0) });

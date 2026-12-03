@@ -37,7 +37,6 @@ export interface PlayerView {
   readonly discardTop: CardId | null;
   /** 捨て札の山の枚数。 */
   readonly discardCount: number;
-  readonly removedCount: number;
   readonly field: Readonly<FieldState> | null;
   readonly passCount: number;
   readonly revolution: boolean;
@@ -78,7 +77,6 @@ export function toPlayerView(state: GameState, viewer: number): PlayerView {
     deckCount: state.deck.length,
     discardTop: state.discard[state.discard.length - 1] ?? null,
     discardCount: state.discard.length,
-    removedCount: state.removed.length,
     field: state.field === null ? null : { ...state.field, cards: [...state.field.cards] },
     passCount: state.passCount,
     revolution: state.revolution,

@@ -9,7 +9,8 @@ import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardSt
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
 import type { FieldCard, FieldState, GameState, LogKind, PlayerState, RabbitEightDeclaration } from './state.js';
 
-export type DrawSource = 'none' | 'deck' | 'discard';
+/** パスで引くか（引けるのは山札からだけ。捨て札の山からは引けない）。 */
+export type DrawSource = 'none' | 'deck';
 
 export type Action =
   /** 手札構築：discard を捨て（配列の最後が捨て札の山の一番上になる）、捨て札の山の上から fromDiscard 枚・残りを山札から引く。 */
@@ -22,6 +23,7 @@ export type Action =
    * 省略すると足せるだけ全部（連番を優先）を足す。
    */
   | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild'>; readonly cards?: readonly CardId[] }
+  /** パス。draw を省略すると、必ず引く設定（forced・swap）では山札があれば山札から1枚引き、それ以外は引かない。 */
   | { readonly type: 'pass'; readonly draw?: DrawSource }
   /** passDraw='swap' のとき、引いた後に捨てる1枚。 */
   | { readonly type: 'swapDiscard'; readonly card: CardId }
@@ -74,7 +76,7 @@ export function createGame(setup: readonly PlayerSetup[], options: RuleOptions =
     turn: 0,
     deck: [],
     discard: [],
-    removed: [],
+    played: [],
     field: null,
     passCount: 0,
     revolution: false,
@@ -107,7 +109,7 @@ function startRound(state: GameState, rng: Rng): void {
   }
   state.discard = cards.splice(cards.length - options.initialDiscard, options.initialDiscard);
   state.deck = cards;
-  state.removed = [];
+  state.played = [];
   state.field = null;
   state.passCount = 0;
   state.revolution = false;
@@ -373,6 +375,7 @@ function overFestaKind(state: GameState, f: FieldState, p: PlayerState, cards: r
  */
 function addToField(state: GameState, f: FieldState, kind: 'stairs' | 'same', cards: readonly CardId[]): void {
   const added = cards.map((id) => ({ id, as: null }));
+  state.played.push(...cards);
   if (kind === 'stairs' && festaReversed(state)) {
     // 小さい数字の側に足すので、場の並び（数字の小さい順）の先頭へ
     f.cards.unshift(...added.reverse());
@@ -438,7 +441,7 @@ export function applyAction(state: GameState, playerIndex: number, action: Actio
     case 'special':
       return doSpecial(state, p, action.ability, action.cards);
     case 'pass':
-      return doPass(state, p, action.draw ?? 'none');
+      return doPass(state, p, action.draw);
     case 'swapDiscard':
       return doSwapDiscard(state, p, action.card);
     default:
@@ -544,9 +547,10 @@ function doPlay(
   if (wild) {
     useSpecial(p, 'wild');
   }
-  removeField(state);
+  const fieldCards = fieldCardsFromCombo(cards, chosen);
+  state.played.push(...fieldCards.flatMap((c) => (c.id === null ? [] : [c.id])));
   state.field = {
-    cards: fieldCardsFromCombo(cards, chosen),
+    cards: fieldCards,
     kind: chosen.kind,
     size: chosen.size,
     strength: chosen.strength,
@@ -599,8 +603,7 @@ function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, '
     }
     useSpecial(p, 'kiri');
     log(state, p.index, 'special', `${p.name}：特殊カードで8切り！ 場を流した`);
-    removeField(state);
-    state.field = null;
+    discardField(state);
     state.passCount = 0;
     state.continuing = false;
     if (handCount(state, p) === 0) {
@@ -656,7 +659,7 @@ function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, '
   return OK;
 }
 
-function doPass(state: GameState, p: PlayerState, draw: DrawSource): EngineResult {
+function doPass(state: GameState, p: PlayerState, requested: DrawSource | undefined): EngineResult {
   const bad = requirePlayTurn(state, p);
   if (bad) {
     return bad;
@@ -665,25 +668,28 @@ function doPass(state: GameState, p: PlayerState, draw: DrawSource): EngineResul
     return fail('cannot_pass', '場にカードがないときはパスできません（出す番です）');
   }
   const rule = state.options.passDraw;
-  if (draw !== 'none') {
+  // パスで引けるのは山札からだけ。山札がなくなったら引かない（捨て札の山からは引けない。オーナー決定）
+  const must = (rule === 'forced' || rule === 'swap') && state.deck.length > 0;
+  const draw: DrawSource = requested ?? (must ? 'deck' : 'none');
+  if (draw === 'deck') {
     if (rule === 'none') {
       return fail('cannot_draw', 'この設定ではパスしても引けません');
     }
-    const src = draw === 'deck' ? state.deck : state.discard;
-    if (src.length === 0) {
-      return fail('cannot_draw', draw === 'deck' ? '山札がありません' : '捨て札の山がありません');
+    if (state.deck.length === 0) {
+      return fail('cannot_draw', '山札がなくなったので、パスしても引けません');
     }
-  } else if ((rule === 'forced' || rule === 'swap') && (state.deck.length > 0 || state.discard.length > 0)) {
-    return fail('must_draw', rule === 'swap' ? 'この設定ではパスしたら1枚引いて1枚捨てます' : 'パスしたら山札か捨て札の山の一番上から1枚引きます');
+  } else if (draw !== 'none') {
+    return fail('cannot_draw', 'パスで引けるのは山札からだけです');
+  } else if (must) {
+    return fail('must_draw', rule === 'swap' ? 'この設定ではパスしたら1枚引いて1枚捨てます' : 'パスしたら山札から1枚引きます');
   }
   state.continuing = false;
   state.passCount += 1;
   if (draw === 'none') {
     log(state, p.index, 'pass', `${p.name}：パス`);
   } else {
-    const card = (draw === 'deck' ? state.deck : state.discard).pop() as CardId;
-    p.hand.push(card);
-    log(state, p.index, 'pass', draw === 'deck' ? `${p.name}：パスして山札から1枚引いた` : `${p.name}：パスして捨て札の山から${cardLabel(card)}を引いた`);
+    p.hand.push(state.deck.pop() as CardId);
+    log(state, p.index, 'pass', `${p.name}：パスして山札から1枚引いた`);
     if (rule === 'swap') {
       state.pendingSwap = true;
       bump(state);
@@ -773,7 +779,7 @@ export function rabbitEightMatch(state: GameState, playerIndex: number): RabbitE
   return null;
 }
 
-/** ラビット8：手札を全部公開して、その時点で上がる（手札は除外する）。 */
+/** ラビット8：手札を全部公開して、その時点で上がる（公開した手札は捨て札の山の上へ）。 */
 function doRabbitEight(state: GameState, p: PlayerState, rng: Rng): EngineResult {
   const m = rabbitEightMatch(state, p.index);
   if (m === null) {
@@ -785,7 +791,7 @@ function doRabbitEight(state: GameState, p: PlayerState, rng: Rng): EngineResult
   if (m.wild) {
     useSpecial(p, 'wild');
   }
-  state.removed.push(...p.hand);
+  state.discard.push(...cards);
   p.hand = [];
   const n = m.kind === 'same' ? cards.filter((id) => cardNumber(id) === m.low).length + (m.wild ? 1 : 0) : 0;
   const shape = m.kind === 'same' ? `${m.low}が${n}枚` : `${m.low}〜${m.top}の連番`;
@@ -828,22 +834,16 @@ function advanceAfterPass(state: GameState, p: PlayerState): void {
 }
 
 function flowField(state: GameState): void {
-  removeField(state);
-  state.field = null;
+  discardField(state);
   state.passCount = 0;
   log(state, null, 'flow', '全員パスで場が流れた');
 }
 
-/** 場のカードを除外する（捨て札の山には入れない）。 */
-function removeField(state: GameState): void {
-  if (state.field === null) {
-    return;
-  }
-  for (const c of state.field.cards) {
-    if (c.id !== null) {
-      state.removed.push(c.id);
-    }
-  }
+/** 場を流す：この場に出したカードを出した順に捨て札の山の上へ置く（最後に出したカードが一番上）。 */
+function discardField(state: GameState): void {
+  state.discard.push(...state.played);
+  state.played = [];
+  state.field = null;
 }
 
 /** 出す・フェスタ・オーバーフェスタの後。 */
@@ -884,8 +884,7 @@ function checkRoundEnd(state: GameState): boolean {
     return false;
   }
   const loser = rest[0] as PlayerState;
-  removeField(state);
-  state.field = null;
+  discardField(state);
   loser.lives -= 1;
   const gameOver = loser.lives <= 0;
   state.lastRound = {

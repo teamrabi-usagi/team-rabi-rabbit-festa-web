@@ -25,21 +25,22 @@ export interface SimStats {
   festaPair: number;
   /** ラビット8の宣言の回数（手番以外・手札構築中を含む）。 */
   rabbitEight: number;
-  /** パスして山札から引いた／捨て札の山の一番上を引いた／引かなかった回数。 */
+  /** パスして山札から引いた／引かなかった回数（パスで引けるのは山札からだけ）。 */
   passDeck: number;
-  passDiscard: number;
   passNone: number;
-  /** 引かなかったパスのうち、山札か捨て札の山にカードがあった回数。 */
+  /** 引かなかったパスのうち、山札にカードがあった回数。 */
   passNoneWithCards: number;
+  /** 引かなかったパスのうち、山札が0枚で捨て札の山にはカードがあった回数。 */
+  passNoneDiscardLeft: number;
 }
 
 export function totalCards(s: GameState): number {
   return (
     s.deck.length +
     s.discard.length +
-    s.removed.length +
-    s.players.reduce((a, p) => a + p.hand.length, 0) +
-    (s.field?.cards.filter((c) => c.id !== null).length ?? 0)
+    // 今の場のカードは played に含まれる
+    s.played.length +
+    s.players.reduce((a, p) => a + p.hand.length, 0)
   );
 }
 
@@ -51,7 +52,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passDiscard: 0, passNone: 0, passNoneWithCards: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -70,7 +71,11 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
       continue;
     }
     const action = decideCpuAction(s, s.turn, rng);
-    const pilesLeft = s.deck.length + s.discard.length > 0;
+    const deckBefore = s.deck.length;
+    const roundBefore = s.roundNo;
+    const deckLeft = s.deck.length > 0;
+    const discardLeft = s.discard.length > 0;
+    const discardBefore = s.discard.length;
     const before = s.field === null ? null : { kind: s.field.kind, size: s.field.size };
     const r = applyAction(s, s.turn, action, rng);
     stats.actions++;
@@ -80,11 +85,13 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     if (action.type === 'pass') {
       const d = action.draw ?? 'none';
       if (d === 'deck') stats.passDeck++;
-      else if (d === 'discard') stats.passDiscard++;
       else {
         stats.passNone++;
-        if (pilesLeft) stats.passNoneWithCards++;
+        if (deckLeft) stats.passNoneWithCards++;
+        else if (discardLeft) stats.passNoneDiscardLeft++;
       }
+      // パスで捨て札の山が減ることはない
+      if (s.discard.length < discardBefore) throw new Error(`drew from discard on pass (n=${n}, seed=${seed})`);
     }
     if (action.type === 'festa' && s.field?.kind === 'same') {
       stats.festaSame++;
@@ -95,6 +102,8 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     if (action.type === 'play' && action.cards.length + (action.wild === true ? 1 : 0) >= 4) stats.bigPlays++;
     stats.maxField = Math.max(stats.maxField, s.field?.size ?? 0);
     if (s.field?.kind === 'same') stats.maxSame = Math.max(stats.maxSame, s.field.size);
+    // 捨て札の山を山札にリシャッフルして戻すことはない（ラウンドの途中で山札は増えない）
+    if (s.roundNo === roundBefore && s.deck.length > deckBefore) throw new Error(`deck grew (n=${n}, seed=${seed})`);
     if (totalCards(s) !== DECK_SIZE) throw new Error(`card count mismatch (n=${n}, seed=${seed})`);
   }
   stats.rounds++;

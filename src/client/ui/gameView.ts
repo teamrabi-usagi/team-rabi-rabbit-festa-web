@@ -42,7 +42,8 @@ export interface Controls {
   /** オーバーフェスタで足せるカード（連番・同じ数字それぞれ先頭から n 枚を選ぶ）。使えなければ null。 */
   readonly overFesta: OverFestaOptions | null;
   readonly canPass: boolean;
-  readonly passDraw: { readonly deck: boolean; readonly discard: boolean; readonly none: boolean };
+  /** passDraw='optional' のダイアログで、山札から引ける／引かずにパスできるか。 */
+  readonly passDraw: { readonly deck: boolean; readonly none: boolean };
   readonly anyPlay: boolean;
   /** あなたが今ラビット8を宣言できるなら、その成り立ち方（手番・フェーズに関係なく）。 */
   readonly rabbitEight: RabbitEightMatch | null;
@@ -121,13 +122,12 @@ function pileView(v: PlayerView): string {
     <div class="piles">
       <div class="pile">
         <div class="card pile-card">${cardBackSvg()}</div>
-        <div class="pile-label">山札 <b data-testid="deck-count">${v.deckCount}</b>枚</div>
+        <div class="pile-label">山札 <b data-testid="deck-count">${v.deckCount}</b>枚</div>${v.deckCount === 0 ? '<div class="pile-label muted" data-testid="deck-empty-note">パスしても引けない</div>' : ''}
       </div>
       <div class="pile">
         <div class="card pile-card">${top !== null ? cardFaceSvg(top) : '<div class="empty-slot">なし</div>'}</div>
-        <div class="pile-label" title="捨て札の山は一番上だけが見えます">捨て札 <b data-testid="discard-count">${v.discardCount}</b>枚</div>
+        <div class="pile-label" title="捨て札の山は一番上だけが見えます。場が流れたら場のカードもここに重なります">捨て札 <b data-testid="discard-count">${v.discardCount}</b>枚</div>
       </div>
-      <div class="pile removed"><div class="pile-label muted">除外 ${v.removedCount}枚</div></div>
     </div>`;
 }
 
@@ -237,7 +237,7 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
       <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${festaButtonText(v, ui, c)}</button>
       <button class="special-btn" data-act="special-open" ${c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.overFesta ? '' : 'disabled'} data-testid="special-btn">特殊カード</button>
       ${ui.wildMode ? '<button data-act="wild-cancel">ワイルドをやめる</button>' : ''}
-      <button class="pass-btn" data-act="pass-open" ${c.canPass ? '' : 'disabled'} data-testid="pass-btn">パス</button>
+      ${passButton(v, c)}
       ${ui.selected.length > 0 ? '<button data-act="clear-sel">選択を解除</button>' : ''}
     </div>`;
 }
@@ -309,37 +309,36 @@ function specialDialog(v: PlayerView, c: Controls): string {
   );
 }
 
+/** passDraw='optional' のときだけ出す：山札から1枚引くか、引かないか。 */
 function passDialog(v: PlayerView, c: Controls): string {
-  const top = v.discardTop;
-  const rule = v.options.passDraw;
-  const must = rule === 'forced' || rule === 'swap';
-  const nothing = !c.passDraw.deck && !c.passDraw.discard;
-  const note =
-    rule === 'swap'
-      ? '（試験用ルール：1枚引いて、そのあと1枚捨てます）'
-      : rule === 'none'
-        ? '（この設定では引けません）'
-        : rule === 'forced'
-          ? nothing
-            ? '（山札も捨て札の山もないので、引かずにパスします）'
-            : '（パスしたら必ず1枚引きます。どちらから引くか選んでください）'
-          : '（引かなくてもよい。引くと手札が増えます）';
-  // 必ず引くルールでは「引かない」は出さない（引ける札がないときだけ「パスする」）
-  const noneBtn = !must
-    ? `<button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">引かない</button>`
-    : nothing
-      ? `<button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">パスする（引かない）</button>`
-      : '';
+  const note = v.deckCount === 0 ? '（山札がなくなったので引けません。捨て札の山からは引けません）' : '（引くのは山札からだけ。引かなくてもよい）';
   return modal(
-    `<h2>${must ? 'パス：どこから1枚引きますか？' : 'パス：1枚引きますか？'}</h2><p class="muted">${note}</p>
+    `<h2>パス：山札から1枚引きますか？</h2><p class="muted">${note}</p>
      <div class="pass-options">
-       ${noneBtn}
+       <button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">引かない</button>
        <button data-act="pass" data-draw="deck" ${c.passDraw.deck ? '' : 'disabled'} data-testid="pass-deck"><span class="card tiny">${cardBackSvg()}</span>山札から引く</button>
-       <button data-act="pass" data-draw="discard" ${c.passDraw.discard ? '' : 'disabled'} data-testid="pass-discard"><span class="card tiny">${top !== null ? cardFaceSvg(top) : ''}</span>捨て札の山の一番上を引く</button>
      </div>
      <div class="action-row"><button data-act="close">やめる</button></div>`,
     'pass-dialog',
   );
+}
+
+/** パスのボタン。引けるのは山札からだけなので、optional 以外は押したらそのままパスする（必ず引く設定では山札から自動で1枚引く）。 */
+function passButton(v: PlayerView, c: Controls): string {
+  const rule = v.options.passDraw;
+  const dis = c.canPass ? '' : 'disabled';
+  if (rule === 'optional') {
+    return `<button class="pass-btn" data-act="pass-open" ${dis} data-testid="pass-btn">パス</button>`;
+  }
+  const label =
+    rule === 'none'
+      ? 'パス'
+      : v.deckCount === 0
+        ? 'パス（山札がないので引かない）'
+        : rule === 'swap'
+          ? 'パス（山札から1枚引いて1枚捨てる）'
+          : 'パス（山札から1枚引く）';
+  return `<button class="pass-btn" data-act="pass" ${dis} data-testid="pass-btn">${label}</button>`;
 }
 
 /** ラビット8のボタン（宣言できるときだけ。手番・フェーズに関係なく押せる）。 */

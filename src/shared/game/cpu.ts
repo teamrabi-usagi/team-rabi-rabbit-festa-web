@@ -3,8 +3,8 @@
  * - 手札を「出す回数が少なく、強い組が残る」ように分ける（ビットDP）。
  * - 場が空なら一番弱い組から出す。場があるときは、出した後の手札の評価が上がる手だけ選ぶ（強いカードは温存されやすい）。
  * - 8切り・革命・ワイルド・オーバーフェスタは、使ったほうが手札の評価が上がるときに使う。
- * - パス後に引くのは、引いたほうが手札の評価が上がるときだけ（ふつうは引かない）。
- * CPUが見るのは自分の手札と公開情報（捨て札の山の一番上・除外されたカード・場）と、自分が捨て札の山に置いたカードの記憶だけ。
+ * - パスで引くのは山札からだけ（必ず引く設定では山札があれば必ず引く。passDraw=optional では引いたほうが手札の評価が上がるときだけ）。
+ * CPUが見るのは自分の手札と公開情報（捨て札の山の一番上・場）と、自分が捨て札の山に置いたカードの記憶だけ。
  * 捨て札の山の一番上より下は、自分が置いたカード以外は知らない前提で判断する。
  */
 
@@ -236,7 +236,7 @@ function knownPile(state: GameState, p: PlayerState): Map<number, CardId> {
 
 /** 見えていないカード（山札の中身の推定に使う。捨て札の山の見えない部分も含む）。 */
 function unseenCards(state: GameState, p: PlayerState): CardId[] {
-  const seen = new Set<CardId>([...p.hand, ...knownPile(state, p).values(), ...state.removed]);
+  const seen = new Set<CardId>([...p.hand, ...knownPile(state, p).values()]);
   if (state.field !== null) {
     for (const c of state.field.cards) {
       if (c.id !== null) seen.add(c.id);
@@ -456,32 +456,25 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
   return { type: 'pass', draw: decidePassDraw(state, p, h, V0, rng) };
 }
 
-function decidePassDraw(state: GameState, p: PlayerState, h: readonly number[], V0: number, rng: Rng): 'none' | 'deck' | 'discard' {
+/** パスで引くのは山札からだけ。山札がなければ引かない。 */
+function decidePassDraw(state: GameState, p: PlayerState, h: readonly number[], V0: number, rng: Rng): 'none' | 'deck' {
   const rule = state.options.passDraw;
-  if (rule === 'none') {
+  if (rule === 'none' || state.deck.length === 0) {
     return 'none';
+  }
+  if (rule === 'swap' || rule === 'forced') {
+    return 'deck';
   }
   const A = abilitiesOf(state);
   const rev = state.revolution;
-  const top = state.discard[state.discard.length - 1];
-  if (rule === 'swap' || rule === 'forced') {
-    // 必ず引く：捨て札の山の一番上が役に立つならそれ、そうでなければ山札
-    if (top !== undefined && hv(h.concat([top]), rev, A) > V0) return 'discard';
-    return state.deck.length > 0 ? 'deck' : top !== undefined ? 'discard' : 'none';
+  const pool = unseenCards(state, p);
+  let E = 0;
+  const ns = Math.min(6, pool.length);
+  for (let k = 0; k < ns; k++) {
+    E += hv(h.concat([sample(pool, rng)]), rev, A);
   }
-  if (top !== undefined && hv(h.concat([top]), rev, A) > V0) {
-    return 'discard';
-  }
-  if (state.deck.length > 0) {
-    const pool = unseenCards(state, p);
-    let E = 0;
-    const ns = Math.min(6, pool.length);
-    for (let k = 0; k < ns; k++) {
-      E += hv(h.concat([sample(pool, rng)]), rev, A);
-    }
-    if (ns > 0 && E / ns > V0) {
-      return 'deck';
-    }
+  if (ns > 0 && E / ns > V0) {
+    return 'deck';
   }
   return 'none';
 }

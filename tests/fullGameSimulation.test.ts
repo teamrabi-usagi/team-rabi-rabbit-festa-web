@@ -25,22 +25,28 @@ describe('CPUだけで最後まで遊ぶ（既定ルール）', () => {
   }
 });
 
-describe('パスしたら必ず1枚引く（既定 passDraw=forced）', () => {
-  it('3〜5人・各100ゲームで、山札か捨て札の山にカードがあるのに引かないパスは一度もない', () => {
-    const t = { deck: 0, discard: 0, none: 0, rounds: 0, actions: 0 };
+describe('パスで引けるのは山札からだけ（既定 passDraw=forced）', () => {
+  it('3〜5人・各100ゲームで、山札があるのに引かないパスはなく、パスで捨て札の山から引くこともない', () => {
+    const t = { deck: 0, none: 0, noneDiscardLeft: 0, rounds: 0, actions: 0 };
+    const per: string[] = [];
     for (const n of [3, 4, 5]) {
+      const c = { rounds: 0, actions: 0 };
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
         const { stats } = runCpuGame(n, seed * 7919 + n);
         expect(stats.passNoneWithCards).toBe(0);
         t.deck += stats.passDeck;
-        t.discard += stats.passDiscard;
         t.none += stats.passNone;
-        t.rounds += stats.rounds;
-        t.actions += stats.actions;
+        t.noneDiscardLeft += stats.passNoneDiscardLeft;
+        c.rounds += stats.rounds;
+        c.actions += stats.actions;
       }
+      t.rounds += c.rounds;
+      t.actions += c.actions;
+      per.push(`${n}人 ${(c.actions / c.rounds).toFixed(1)}`);
     }
     expect(t.deck).toBeGreaterThan(0);
-    expect(t.discard).toBeGreaterThan(0);
+    // 山札が尽きて、捨て札の山が残っているのに引かずにパスする場面が実際にある
+    expect(t.noneDiscardLeft).toBeGreaterThan(0);
     const o = { rounds: 0, actions: 0 };
     for (const n of [3, 4, 5]) {
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
@@ -50,7 +56,7 @@ describe('パスしたら必ず1枚引く（既定 passDraw=forced）', () => {
       }
     }
     console.log(
-      `パスで山札から${t.deck}回・捨て札の山から${t.discard}回・引かない${t.none}回（山札も捨て札もないときだけ）／1ラウンドの行動数 forced ${(t.actions / t.rounds).toFixed(1)}・optional ${(o.actions / o.rounds).toFixed(1)}（各300ゲーム）`,
+      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}／forced ${(t.actions / t.rounds).toFixed(1)}・optional ${(o.actions / o.rounds).toFixed(1)}（各300ゲーム）`,
     );
   }, 240_000);
 });

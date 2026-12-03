@@ -31,7 +31,7 @@ describe('ラビット8', () => {
     expect(normalizeRules({ rabbitEightCount: 99 }).rabbitEightCount).toBe(8);
   });
 
-  it('同じ数字が8枚そろったら、相手の手番中でも宣言して上がれる。手札は公開して除外する', () => {
+  it('同じ数字が8枚そろったら、相手の手番中でも宣言して上がれる。手札は公開して捨て札の山の上へ', () => {
     const hand = [...many(1, 8), card(9, 0)];
     const s = playState([[card(6, 0), card(13)], hand, [card(3, 0), card(2, 0)]]);
     expect(s.turn).toBe(0);
@@ -41,7 +41,7 @@ describe('ラビット8', () => {
     expect(s.players[1]!.hand).toEqual([]);
     expect(s.players[1]!.special).toBe('held');
     expect(s.finishOrder).toEqual([1]);
-    expect(s.removed).toEqual(expect.arrayContaining(hand));
+    expect(s.discard.slice(-hand.length)).toEqual([...hand].sort((a, b) => a - b));
     // 手番は変わらない
     expect(s.turn).toBe(0);
     expect(s.log.at(-2)).toMatchObject({ kind: 'rabbit8', player: 1 });

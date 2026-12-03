@@ -91,10 +91,10 @@ export interface GameState {
   /** 手番の人。 */
   turn: number;
   deck: CardId[];
-  /** 捨て札の山。表向きだが、見えるのは一番上（末尾）だけ。 */
+  /** 捨て札の山。表向きだが、見えるのは一番上（末尾）だけ。山札にリシャッフルして戻すことはない。 */
   discard: CardId[];
-  /** 除外されたカード（大富豪フェーズで出して場が流れたもの）。 */
-  removed: CardId[];
+  /** 場が流れるまでに大富豪フェーズで出したカード（出した順。今の場のカードを含む。特殊カードは含まない）。流れたら捨て札の山の上へ。 */
+  played: CardId[];
   field: FieldState | null;
   /** 最後に出されてから続いたパスの数。 */
   passCount: number;

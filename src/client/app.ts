@@ -98,9 +98,9 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       overFesta: myTurn && me !== undefined && state.phase === 'play' ? overFestaOptions(state, me) : null,
       canPass: passOk,
       passDraw: {
-        none: passOk && !((rule === 'swap' || rule === 'forced') && (state.deck.length > 0 || state.discard.length > 0)),
+        // 引けるのは山札からだけ（山札がなくなったら引かない）
+        none: passOk && !((rule === 'swap' || rule === 'forced') && state.deck.length > 0),
         deck: passOk && rule !== 'none' && state.deck.length > 0,
-        discard: passOk && rule !== 'none' && state.discard.length > 0,
       },
       rabbitEight: rabbitEightMatch(state, HUMAN),
       anyPlay: myTurn && state.phase === 'play' ? hasAnyPlay() : false,
@@ -264,7 +264,8 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         return;
       case 'pass': {
         const d = el.dataset.draw;
-        human({ type: 'pass', draw: d === 'deck' || d === 'discard' ? d : 'none' });
+        // data-draw がなければ、エンジンが設定どおりに決める（必ず引く設定なら山札から1枚）
+        human(d === 'deck' || d === 'none' ? { type: 'pass', draw: d } : { type: 'pass' });
         return;
       }
       case 'swap':
