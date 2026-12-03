@@ -1,15 +1,18 @@
 /**
- * カードの定義。通常カード79枚：数字0〜12、各数字の枚数はその数字と同じ（0と1は1枚ずつ）。
- * ★は数字の昇順に★79から1ずつ下がる。IDを数字の昇順に振るので ★ = 79 - ID。
+ * カードの定義。通常カード79枚：数字1〜13。数字が大きいほど強く（★が高く）、枚数は少ない。
+ * 各数字の枚数は 13−数字（12と13は1枚ずつ）：1が12枚、2が11枚 … 11が2枚。
+ * ★は数字の昇順に★1から1ずつ上がる（1は★1〜12、13は★79）。IDを数字の昇順（同じ数字は★の低い順）に振るので ★ = ID + 1。
+ * （2026-12-04 オーナー決定：旧番号の数字 n を 13−n に付け替えた。★の値は各カードでそのまま。）
  */
 
 import type { CardId, Rng } from '../types.js';
 
-export const MAX_NUMBER = 12;
+export const MIN_NUMBER = 1;
+export const MAX_NUMBER = 13;
 
 const NUMBERS: number[] = [];
-for (let v = 0; v <= MAX_NUMBER; v++) {
-  const count = Math.max(1, v);
+for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
+  const count = Math.max(1, MAX_NUMBER - v);
   for (let k = 0; k < count; k++) {
     NUMBERS.push(v);
   }
@@ -29,20 +32,20 @@ export function cardStar(id: CardId): number {
   if (id < 0 || id >= DECK_SIZE) {
     throw new Error(`cardStar(): unknown card id ${id}`);
   }
-  return DECK_SIZE - id;
+  return id + 1;
 }
 
-/** その数字のカードの★のうち最大のもの（例：8 → ★50）。 */
+/** その数字のカードの★のうち最大のもの（例：5 → ★50）。 */
 export function maxStarOfNumber(v: number): number {
-  const first = NUMBERS.indexOf(v);
-  if (first < 0) {
+  const last = NUMBERS.lastIndexOf(v);
+  if (last < 0) {
     throw new Error(`maxStarOfNumber(): unknown number ${v}`);
   }
-  return cardStar(first);
+  return cardStar(last);
 }
 
-/** 8切りの基準：8の最大★（★50）。 */
-export const KIRI_STAR_LIMIT = maxStarOfNumber(8);
+/** 8切りの旧条件（kiriRule='single-under-8'）の基準：★50（旧番号の8＝今の5の最大★）。 */
+export const KIRI_STAR_LIMIT = maxStarOfNumber(5);
 
 export function allCardIds(): CardId[] {
   return Array.from({ length: DECK_SIZE }, (_, i) => i);
@@ -58,7 +61,7 @@ export function shuffleInPlace<T>(arr: T[], rng: Rng): T[] {
   return arr;
 }
 
-/** 表示用の並び（数字の昇順、同じ数字は★の高い順）＝ID昇順。 */
+/** 表示用の並び（数字の昇順、同じ数字は★の低い順＝弱い順）＝ID昇順。 */
 export function sortHand(hand: readonly CardId[]): CardId[] {
   return [...hand].sort((a, b) => a - b);
 }

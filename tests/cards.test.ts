@@ -3,33 +3,38 @@ import { DECK_SIZE, KIRI_STAR_LIMIT, cardNumber, cardStar, maxStarOfNumber } fro
 import { DEFAULT_RULES, normalizeRules } from '../src/shared/types.js';
 
 describe('カード', () => {
-  it('79枚で、各数字の枚数はその数字と同じ（0と1は1枚）', () => {
+  it('79枚で、数字は1〜13。各数字の枚数は 13−数字（12と13は1枚）', () => {
     expect(DECK_SIZE).toBe(79);
     const counts = new Map<number, number>();
     for (let id = 0; id < DECK_SIZE; id++) counts.set(cardNumber(id), (counts.get(cardNumber(id)) ?? 0) + 1);
-    expect(counts.get(0)).toBe(1);
-    expect(counts.get(1)).toBe(1);
-    for (let v = 2; v <= 12; v++) expect(counts.get(v)).toBe(v);
+    expect([...counts.keys()].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    expect(counts.get(13)).toBe(1);
+    expect(counts.get(12)).toBe(1);
+    for (let v = 1; v <= 11; v++) expect(counts.get(v)).toBe(13 - v);
   });
 
-  it('★はすべて違い、0が★79、1が★78、2が★77と★76、12は★12〜★1', () => {
+  it('★はすべて違い、数字が大きいほど高い：13が★79、12が★78、11が★77と★76、1は★12〜★1', () => {
     const stars = Array.from({ length: DECK_SIZE }, (_, id) => cardStar(id));
     expect(new Set(stars).size).toBe(79);
-    expect(cardStar(0)).toBe(79);
-    expect(cardStar(1)).toBe(78);
-    expect([cardStar(2), cardStar(3)]).toEqual([77, 76]);
-    const twelves = stars.filter((_, id) => cardNumber(id) === 12);
-    expect(Math.max(...twelves)).toBe(12);
-    expect(Math.min(...twelves)).toBe(1);
+    const of = (v: number) => stars.filter((_, id) => cardNumber(id) === v).sort((a, b) => b - a);
+    expect(of(13)).toEqual([79]);
+    expect(of(12)).toEqual([78]);
+    expect(of(11)).toEqual([77, 76]);
+    expect(Math.max(...of(1))).toBe(12);
+    expect(Math.min(...of(1))).toBe(1);
+    for (let v = 1; v < 13; v++) expect(Math.max(...of(v))).toBeLessThan(Math.min(...of(v + 1)));
   });
 
-  it('8の8枚は★50〜★43で、8切りの基準は★50', () => {
-    const eights = Array.from({ length: DECK_SIZE }, (_, id) => id).filter((id) => cardNumber(id) === 8).map(cardStar);
-    expect(eights).toEqual([50, 49, 48, 47, 46, 45, 44, 43]);
-    expect(maxStarOfNumber(8)).toBe(50);
+  it('5の8枚は★50〜★43（旧番号の8）で、8切りの旧条件の基準は★50', () => {
+    expect(of5()).toEqual([50, 49, 48, 47, 46, 45, 44, 43]);
+    expect(maxStarOfNumber(5)).toBe(50);
     expect(KIRI_STAR_LIMIT).toBe(50);
   });
 });
+
+function of5(): number[] {
+  return Array.from({ length: DECK_SIZE }, (_, id) => id).filter((id) => cardNumber(id) === 5).map(cardStar).sort((a, b) => b - a);
+}
 
 describe('ルール設定値', () => {
   it('既定値は文書の太字のとおり', () => {

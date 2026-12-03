@@ -8,7 +8,7 @@
  */
 
 import type { CardId } from '../types.js';
-import { MAX_NUMBER, cardNumber, cardStar } from './cards.js';
+import { MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from './cards.js';
 
 export type ComboKind = 'single' | 'stairs' | 'same';
 
@@ -90,7 +90,7 @@ export function interpretCombo(cards: readonly CardId[], wild: boolean, maxSize:
         out.push({ kind: 'stairs', size: total, strength, low: minN, top: maxN, wildAs: null, wild: false });
       }
     } else {
-      for (let low = Math.max(0, maxN - total + 1); low <= minN; low++) {
+      for (let low = Math.max(MIN_NUMBER, maxN - total + 1); low <= minN; low++) {
         const top = low + total - 1;
         if (top > MAX_NUMBER) {
           continue;

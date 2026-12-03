@@ -1,6 +1,6 @@
 // オーバーフェスタで4枚以上になった場に、手札から同じ枚数の組を出す場面を確かめる補助スクリプト。
-// シード固定で自分の手番（大富豪フェーズ）まで進め、場と手札を「6〜12 の7枚の階段（CPUがオーバーフェスタで作った場）」と
-// 「3〜9 の連番を持つ手札」に置きかえてから、7枚を選んで出す。
+// シード固定で自分の手番（大富豪フェーズ）まで進め、場と手札を「1〜7 の7枚の階段（CPUがオーバーフェスタで作った場）」と
+// 「4〜10 の連番を持つ手札」に置きかえてから、7枚を選んで出す。
 // 使い方: 別ターミナルで `npm run dev` を起動してから node scripts/big-field-check.mjs [URL]
 import { chromium } from 'playwright';
 import { existsSync } from 'node:fs';
@@ -26,11 +26,12 @@ for (let i = 0; i < 400; i++) {
   await page.waitForTimeout(100);
 }
 
-// 場：CPU1 がオーバーフェスタで作った 6〜12 の7枚の階段。手札：3〜9 の連番＋2枚。
+// 場：CPU1 がオーバーフェスタで作った 1〜7 の7枚の階段。手札：4〜10 の連番＋2枚。
 const ids = await page.evaluate(() => {
   const s = window.__rabbit8.state;
-  // カードID は数字の昇順（0:0, 1:1, 2:2-3, 3:4-6, ...）。数字 v の k 番目（★の高い順）
-  const card = (v, k) => (v === 0 ? 0 : (v * (v - 1)) / 2 + 1 + k);
+  // カードID は数字の昇順（数字1〜13、枚数は 13−数字・12と13は1枚）、同じ数字は★の低い順。★ = ID + 1。数字 v の k 番目（★の高い順）
+  const count = (v) => Math.max(1, 13 - v);
+  const card = (v, k) => { let off = 0; for (let u = 1; u < v; u++) off += count(u); return off + count(v) - 1 - k; };
   const take = (id) => {
     for (const arr of [s.deck, s.discard, s.removed, ...s.players.map((p) => p.hand)]) {
       const i = arr.indexOf(id);
@@ -42,14 +43,14 @@ const ids = await page.evaluate(() => {
   const back = (cards) => { for (const id of cards) s.deck.push(id); };
   if (s.field) back(s.field.cards.filter((c) => c.id !== null).map((c) => c.id));
   back(s.players[0].hand.splice(0));
-  const fieldCards = [6, 7, 8, 9, 10, 11, 12].map((v) => take(card(v, 1)));
-  const run = [3, 4, 5, 6, 7, 8, 9].map((v) => take(card(v, 0)));
-  const extra = [take(card(11, 0)), take(card(2, 0))];
+  const fieldCards = [1, 2, 3, 4, 5, 6, 7].map((v) => take(card(v, 1)));
+  const run = [4, 5, 6, 7, 8, 9, 10].map((v) => take(card(v, 0)));
+  const extra = [take(card(2, 0)), take(card(11, 0))];
   s.players[0].hand = [...run, ...extra];
-  s.field = { cards: fieldCards.map((id) => ({ id, as: null })), kind: 'stairs', size: 7, strength: 79 - card(6, 1), low: 6, top: 12, owner: 1 };
+  s.field = { cards: fieldCards.map((id) => ({ id, as: null })), kind: 'stairs', size: 7, strength: card(7, 1) + 1, low: 1, top: 7, owner: 1 };
   s.passCount = 0;
   s.turn = 0;
-  s.log.push({ seq: s.log.length, round: s.roundNo, player: null, kind: 'info', text: '（確認用に置きかえ）ミミがオーバーフェスタで6〜12の7枚の階段にした場面' });
+  s.log.push({ seq: s.log.length, round: s.roundNo, player: null, kind: 'info', text: '（確認用に置きかえ）ミミがオーバーフェスタで1〜7の7枚の階段にした場面' });
   s.version += 1;
   return { run, total: s.deck.length + s.discard.length + s.removed.length + s.players.reduce((a, p) => a + p.hand.length, 0) + fieldCards.length };
 });

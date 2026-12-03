@@ -8,7 +8,7 @@ import { seededRng } from './rng.js';
 /** 数字 v のカードのうち k 番目（0始まり、★の高い順）のID。 */
 export function card(v: number, k = 0): CardId {
   let seen = 0;
-  for (let id = 0; id < DECK_SIZE; id++) {
+  for (let id = DECK_SIZE - 1; id >= 0; id--) {
     if (cardNumber(id) === v) {
       if (seen === k) return id;
       seen++;

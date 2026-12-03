@@ -24,7 +24,7 @@ export type PassDrawRule = 'optional' | 'none' | 'swap';
 /** 'single'＝場が1枚出しならどのカードにも／'single-under-8'＝1枚出しで★49以下（旧）／'any'＝どの型の場にも（旧）。 */
 export type KiriRule = 'single' | 'single-under-8' | 'any';
 
-/** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝逆（階段は数字の大きい側、同じ数字は★の低いカード）／'normal'＝ふだんと同じ。 */
+/** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝逆（階段は数字の小さい側、同じ数字は★の低いカード）／'normal'＝ふだんと同じ。 */
 export type FestaRevolutionRule = 'reverse' | 'normal';
 
 /**

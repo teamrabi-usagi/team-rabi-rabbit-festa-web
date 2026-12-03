@@ -5,7 +5,7 @@
 
 import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
-import { KIRI_STAR_LIMIT, MAX_NUMBER, allCardIds, cardNumber, cardStar, shuffleInPlace } from '../rules/cards.js';
+import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, shuffleInPlace } from '../rules/cards.js';
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
 import type { FieldCard, FieldState, GameState, LogKind, PlayerState } from './state.js';
 
@@ -226,23 +226,23 @@ function pickDefaultCombo(options: readonly Combo[]): Combo | undefined {
 
 /**
  * フェスタ（通常・オーバー）で足す向きが逆か。フェスタは場を強くする向きにだけ足す（オーナー決定）。
- * ふだんは★が高い側（階段は数字の小さい側、同じ数字は★の高いカード）。
- * 革命中は festaRevolution='reverse'（既定）なら逆向き（階段は数字の大きい側、同じ数字は★の低いカード）。
+ * ふだんは★が高い側（階段は数字の大きい側、同じ数字は★の高いカード）。
+ * 革命中は festaRevolution='reverse'（既定）なら逆向き（階段は数字の小さい側、同じ数字は★の低いカード）。
  */
 export function festaReversed(state: GameState): boolean {
   return state.revolution && state.options.festaRevolution === 'reverse';
 }
 
-/** 連番で足す数字（足す順）。ふだんは場の一番下の数字-1から0へ、逆向きなら一番上の数字+1から12へ。1枚出し・階段の場だけ。 */
+/** 連番で足す数字（足す順）。ふだんは場の一番上の数字+1から13へ、逆向きなら一番下の数字-1から1へ。1枚出し・階段の場だけ。 */
 function festaRunNumbers(state: GameState, f: FieldState): number[] {
   if (f.kind === 'same' || f.low === null || f.top === null) {
     return [];
   }
   const out: number[] = [];
   if (festaReversed(state)) {
-    for (let v = f.top + 1; v <= MAX_NUMBER; v++) out.push(v);
+    for (let v = f.low - 1; v >= MIN_NUMBER; v--) out.push(v);
   } else {
-    for (let v = f.low - 1; v >= 0; v--) out.push(v);
+    for (let v = f.top + 1; v <= MAX_NUMBER; v++) out.push(v);
   }
   return out;
 }
@@ -320,11 +320,11 @@ function kiriRuleText(state: GameState): string {
 
 /** オーバーフェスタで足せるカード。どちらも先頭から k 枚が「k 枚足すとき」のカード。 */
 export interface OverFestaOptions {
-  /** 連番（足す順。ふだんは場の一番下の数字-1から小さい方へ、逆向きなら一番上の数字+1から大きい方へ。各数字は★の低いカード）。1枚出しか階段の場のとき。 */
+  /** 連番（足す順。ふだんは場の一番上の数字+1から大きい方へ、逆向きなら一番下の数字-1から小さい方へ。各数字は★の低いカード）。1枚出しか階段の場のとき。 */
   readonly run: readonly CardId[];
   /** 場と同じ数字で、場より強くなるカード（★の高い順）。1枚出しか同じ数字の場のとき。 */
   readonly same: readonly CardId[];
-  /** 連番を数字の大きい側に足すか（革命中の逆向き）。 */
+  /** 連番を数字の大きい側に足すか（ふだん。革命中の逆向きでは小さい側）。 */
   readonly runUp: boolean;
 }
 
@@ -345,7 +345,7 @@ export function overFestaOptions(state: GameState, p: PlayerState): OverFestaOpt
     run.push(id);
   }
   const same = p.hand.filter((c) => festaSameOk(state, f, c)).sort((a, b) => cardStar(b) - cardStar(a));
-  return run.length > 0 || same.length > 0 ? { run, same, runUp: festaReversed(state) } : null;
+  return run.length > 0 || same.length > 0 ? { run, same, runUp: !festaReversed(state) } : null;
 }
 
 /** cards がオーバーフェスタで足せる組なら、足した後の場の型を返す。 */
@@ -369,7 +369,7 @@ function overFestaKind(state: GameState, f: FieldState, p: PlayerState, cards: r
  */
 function addToField(state: GameState, f: FieldState, kind: 'stairs' | 'same', cards: readonly CardId[]): void {
   const added = cards.map((id) => ({ id, as: null }));
-  if (kind === 'stairs' && !festaReversed(state)) {
+  if (kind === 'stairs' && festaReversed(state)) {
     // 小さい数字の側に足すので、場の並び（数字の小さい順）の先頭へ
     f.cards.unshift(...added.reverse());
     f.low = (f.low as number) - cards.length;

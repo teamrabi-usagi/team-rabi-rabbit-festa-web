@@ -7,33 +7,33 @@ import { card, playState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
 
 describe('CPUの考え方', () => {
-  it('手札を出す回数が少なくなるように分ける（3-4-5 と 9のペアと 12）', () => {
-    const d = __cpuInternals.dp([card(3), card(4, 0), card(5, 0), card(9, 0), card(9, 1), card(12, 0)], false);
+  it('手札を出す回数が少なくなるように分ける（8-9-10 と 4のペアと 1）', () => {
+    const d = __cpuInternals.dp([card(10), card(9, 0), card(8, 0), card(4, 0), card(4, 1), card(1, 0)], false);
     const shapes = d.parts.map((p) => `${p.kind}${p.size}`).sort();
     expect(shapes).toEqual(['same2', 'single1', 'stairs3']);
   });
 
   it('場が空なら一番弱い組から出す（強いカードは温存）', () => {
-    const s = playState([[card(0), card(1), card(12, 0)], [card(5, 0)], [card(6, 0)]]);
+    const s = playState([[card(13), card(12), card(1, 0)], [card(8, 0)], [card(7, 0)]]);
     const a = decideCpuAction(s, 0, seededRng(1));
-    expect(a).toMatchObject({ type: 'play', cards: [card(12, 0)] });
+    expect(a).toMatchObject({ type: 'play', cards: [card(1, 0)] });
   });
 
   it('上回れる組がないとき、引くと得でなければ引かずにパスする', () => {
-    const s = playState([[card(11, 0), card(12, 0)], [card(0)], [card(6, 0)]], {
+    const s = playState([[card(2, 0), card(1, 0)], [card(13)], [card(7, 0)]], {
       turn: 0,
-      field: { kind: 'single', size: 1, strength: cardStar(card(0)), low: 0, top: 0, owner: 1, cards: [{ id: card(0), as: null }] },
+      field: { kind: 'single', size: 1, strength: cardStar(card(13)), low: 13, top: 13, owner: 1, cards: [{ id: card(13), as: null }] },
     });
     s.players[0]!.special = 'used';
-    s.discard.push(card(12, 1));
+    s.discard.push(card(1, 1));
     const a = decideCpuAction(s, 0, seededRng(1));
     expect(a).toEqual({ type: 'pass', draw: 'none' });
   });
 
   it('★49以下の1枚の場で、8切りすると得なら使う', () => {
-    const s = playState([[card(11, 0), card(7, 0), card(3)], [card(10, 0), card(9, 0)], [card(6, 0)]], {
+    const s = playState([[card(2, 0), card(6, 0), card(10)], [card(3, 0), card(4, 0)], [card(7, 0)]], {
       turn: 1,
-      field: { kind: 'single', size: 1, strength: cardStar(card(12, 0)), low: 12, top: 12, owner: 0, cards: [{ id: card(12, 0), as: null }] },
+      field: { kind: 'single', size: 1, strength: cardStar(card(1, 0)), low: 1, top: 1, owner: 0, cards: [{ id: card(1, 0), as: null }] },
     });
     const a = decideCpuAction(s, 1, seededRng(1));
     // 10 と 9 のどちらを出しても1枚残る。8切りなら場を取って続けて出せる
@@ -63,19 +63,19 @@ describe('CPUの考え方', () => {
   });
 
   it('同じ数字の場で、同じ数字を持っていればオーバーフェスタで足すことがある（ルールに通る）', () => {
-    const s = playState([[card(12, 3), card(12, 4), card(0)], [card(12, 0), card(12, 1), card(5, 0)], [card(3, 0), card(9, 0)]], {
+    const s = playState([[card(1, 3), card(1, 4), card(13)], [card(1, 0), card(1, 1), card(8, 0)], [card(10, 0), card(4, 0)]], {
       turn: 1,
-      field: { kind: 'same', size: 2, strength: cardStar(card(12, 2)), low: 12, top: 12, owner: 0, cards: [{ id: card(12, 2), as: null }, { id: card(12, 5), as: null }] },
+      field: { kind: 'same', size: 2, strength: cardStar(card(1, 2)), low: 1, top: 1, owner: 0, cards: [{ id: card(1, 2), as: null }, { id: card(1, 5), as: null }] },
     });
     const a = decideCpuAction(s, 1, seededRng(1));
     expect(applyAction(s, 1, a).ok).toBe(true);
   });
 
   it('オーバーフェスタで4枚以上になった場に、出せるなら同じ枚数の組を出す（同じ数字6枚・階段4枚）', () => {
-    const elevens = [0, 1, 2, 3, 4, 5].map((k) => card(11, k));
-    const same = playState([[card(0)], [...elevens, card(12, 6)], [card(3, 0)]], {
+    const elevens = [0, 1, 2, 3, 4, 5].map((k) => card(2, k));
+    const same = playState([[card(13)], [...elevens, card(1, 6)], [card(10, 0)]], {
       turn: 1,
-      field: { kind: 'same', size: 6, strength: cardStar(card(12, 0)), low: 12, top: 12, owner: 0, cards: [0, 1, 2, 3, 4, 5].map((k) => ({ id: card(12, k), as: null })) },
+      field: { kind: 'same', size: 6, strength: cardStar(card(1, 0)), low: 1, top: 1, owner: 0, cards: [0, 1, 2, 3, 4, 5].map((k) => ({ id: card(1, k), as: null })) },
     });
     same.players[1]!.special = 'used';
     const a = decideCpuAction(same, 1, seededRng(1));
@@ -83,21 +83,21 @@ describe('CPUの考え方', () => {
     expect([...(a.type === 'play' ? a.cards : [])].sort()).toEqual([...elevens].sort());
     expect(applyAction(same, 1, a).ok).toBe(true);
 
-    const run = playState([[card(0)], [card(2, 0), card(3, 0), card(4, 0), card(5, 0), card(12, 6)], [card(3, 1)]], {
+    const run = playState([[card(13)], [card(11, 0), card(10, 0), card(9, 0), card(8, 0), card(1, 6)], [card(10, 1)]], {
       turn: 1,
-      field: { kind: 'stairs', size: 4, strength: cardStar(card(5, 1)), low: 5, top: 8, owner: 0, cards: [5, 6, 7, 8].map((v) => ({ id: card(v, 1), as: null })) },
+      field: { kind: 'stairs', size: 4, strength: cardStar(card(8, 1)), low: 5, top: 8, owner: 0, cards: [5, 6, 7, 8].map((v) => ({ id: card(v, 1), as: null })) },
     });
     run.players[1]!.special = 'used';
     const b = decideCpuAction(run, 1, seededRng(1));
     expect(b).toMatchObject({ type: 'play', kind: 'stairs' });
     expect(b.type === 'play' ? b.cards : []).toHaveLength(4);
     expect(applyAction(run, 1, b).ok).toBe(true);
-    expect(run.field).toMatchObject({ size: 4, low: 2, top: 5 });
+    expect(run.field).toMatchObject({ size: 4, low: 8, top: 11 });
   });
 
   it('CPUはワイルドを一番上の数字の代わりにしない・ワイルド1枚だけでは出さない', () => {
     const { SP } = __cpuInternals;
-    const parts = __cpuInternals.dp([card(5, 0), card(6, 0), SP], false).all;
+    const parts = __cpuInternals.dp([card(8, 0), card(7, 0), SP], false).all;
     expect(parts.some((pt) => pt.tokens.includes(SP))).toBe(true);
     for (const pt of parts) {
       if (pt.tokens.includes(SP)) {
@@ -110,7 +110,7 @@ describe('CPUの考え方', () => {
   it('CPUの行動はいつもルールに通る（いろいろな局面で）', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const rng = seededRng(seed);
-      const s = playState([[card(2, 0), card(3, 0), card(4, 0), card(8, 0)], [card(5, 0), card(5, 1), card(9, 0)], [card(6, 0), card(7, 0), card(11, 0)]], {
+      const s = playState([[card(11, 0), card(10, 0), card(9, 0), card(5, 0)], [card(8, 0), card(8, 1), card(4, 0)], [card(7, 0), card(6, 0), card(2, 0)]], {
         turn: seed % 3,
         revolution: seed % 2 === 0,
       });

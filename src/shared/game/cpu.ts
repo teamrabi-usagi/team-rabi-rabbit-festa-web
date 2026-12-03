@@ -9,7 +9,7 @@
  */
 
 import type { Ability, CardId, Rng } from '../types.js';
-import { DECK_SIZE, MAX_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
+import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
 import { canFesta, canKiri, handCount, overFestaOptions, playOptions, type Action } from './engine.js';
@@ -80,7 +80,7 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
   hand.forEach((t, i) => {
     if (t !== SP) add([i], 'single', cardNumber(t), null);
   });
-  for (let v = 0; v <= MAX_NUMBER; v++) {
+  for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
     const L = byV[v] as number[];
     for (let a = 0; a < L.length; a++) {
       const ia = L[a] as number;
@@ -94,7 +94,7 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
     }
   }
   const withW = (v: number): number[] => (byV[v] as number[]).concat(w >= 0 ? [w] : []);
-  for (let v = 0; v < MAX_NUMBER; v++) {
+  for (let v = MIN_NUMBER; v < MAX_NUMBER; v++) {
     for (const a of withW(v)) {
       for (const b of byV[v + 1] as number[]) {
         if (a === b) continue;
@@ -103,7 +103,7 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
       }
     }
   }
-  for (let v = 0; v + 2 <= MAX_NUMBER; v++) {
+  for (let v = MIN_NUMBER; v + 2 <= MAX_NUMBER; v++) {
     for (const a of withW(v)) {
       for (const b of withW(v + 1)) {
         for (const c of byV[v + 2] as number[]) {
@@ -124,7 +124,8 @@ const cache = new Map<string, DpResult>();
 
 /** 手札の最適な分け方（評価値が高いほど良い）。 */
 function dp(handIn: readonly number[], rev: boolean): DpResult {
-  const hand = [...handIn].sort((a, b) => a - b);
+  // 強い順（ID の大きい順。特殊カード SP は先頭）
+  const hand = [...handIn].sort((a, b) => (a === SP ? -1 : b === SP ? 1 : b - a));
   const key = (rev ? 'r' : 'n') + hand.join(',');
   const hit = cache.get(key);
   if (hit !== undefined) {
@@ -335,7 +336,7 @@ function bigCombos(hand: readonly number[], kind: ComboKind, size: number): Part
     return out.length < BIG_COMBO_LIMIT;
   };
   if (kind === 'same') {
-    for (let v = 0; v <= MAX_NUMBER; v++) {
+    for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
       const L = byV[v] as number[];
       // 本物のカード k 枚（k = size か、ワイルドを入れて size-1）を選ぶ
       for (const k of hasW ? [size, size - 1] : [size]) {
@@ -353,7 +354,7 @@ function bigCombos(hand: readonly number[], kind: ComboKind, size: number): Part
     return out;
   }
   if (kind === 'stairs') {
-    for (let lo = 0; lo + size - 1 <= MAX_NUMBER; lo++) {
+    for (let lo = MIN_NUMBER; lo + size - 1 <= MAX_NUMBER; lo++) {
       const top = lo + size - 1;
       const walk = (v: number, acc: number[], usedW: boolean, wildAs: number | null): boolean => {
         if (v > top) return push(acc, lo, wildAs);

@@ -35,7 +35,7 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
         <label>フェスタで足せる場の最大枚数
           <select name="festaMax"><option value="3" ${r.festaMaxField === 3 ? 'selected' : ''}>3枚（既定）</option><option value="4" ${r.festaMaxField === 4 ? 'selected' : ''}>4枚（3枚の場にも足せる）</option></select></label>
         <label>革命中のフェスタの向き
-          <select name="festaRev"><option value="reverse" ${r.festaRevolution === 'reverse' ? 'selected' : ''}>逆にする（階段は数字の大きい側・同じ数字は★の低いカード。既定）</option><option value="normal" ${r.festaRevolution === 'normal' ? 'selected' : ''}>ふだんと同じ（数字の小さい側・★の高いカード）</option></select></label>
+          <select name="festaRev"><option value="reverse" ${r.festaRevolution === 'reverse' ? 'selected' : ''}>逆にする（階段は数字の小さい側・同じ数字は★の低いカード。既定）</option><option value="normal" ${r.festaRevolution === 'normal' ? 'selected' : ''}>ふだんと同じ（数字の大きい側・★の高いカード）</option></select></label>
         <label>パスしたとき
           <select name="passDraw">
             <option value="optional" ${r.passDraw === 'optional' ? 'selected' : ''}>山札か捨て札から任意で1枚引ける（既定）</option>
@@ -45,7 +45,7 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
         <label>8切りが使える場
           <select name="kiri">
             <option value="single" ${r.kiriRule === 'single' ? 'selected' : ''}>場が1枚出しならどのカードにも（既定）</option>
-            <option value="single-under-8" ${r.kiriRule === 'single-under-8' ? 'selected' : ''}>1枚出しで★49以下のときだけ（旧ルール）</option>
+            <option value="single-under-8" ${r.kiriRule === 'single-under-8' ? 'selected' : ''}>1枚出しで★49以下のときだけ（旧ルール。4以下と、★50以外の5）</option>
             <option value="any" ${r.kiriRule === 'any' ? 'selected' : ''}>どの型の場にも（旧ルール）</option>
           </select></label>
         <div class="radio-row">特殊カードで選べる能力：

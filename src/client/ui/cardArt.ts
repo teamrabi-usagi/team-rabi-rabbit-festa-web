@@ -5,7 +5,7 @@
  * - 裏面：うさぎの紋章と小さなうさぎの模様。
  */
 
-import { cardNumber, cardStar } from '../../shared/rules/cards.js';
+import { MIN_NUMBER, cardNumber, cardStar } from '../../shared/rules/cards.js';
 import type { CardId } from '../../shared/types.js';
 
 const W = 100;
@@ -27,21 +27,21 @@ interface Look {
   readonly prop?: 'crown' | 'bow' | 'carrot' | 'flower' | 'star' | 'note' | 'leaf';
 }
 
-/** 数字ごとの見た目（背景色・うさぎの毛色・表情・小物）。 */
+/** 数字ごとの見た目（背景色・うさぎの毛色・表情・小物）。先頭が数字1。一番強い13は金色の王冠。 */
 const LOOKS: readonly Look[] = [
-  { bg: '#fff3c4', ink: '#b8860b', fur: '#ffffff', inner: '#ffb3c1', eyes: 'sparkle', mouth: 'grin', ears: 'up', prop: 'crown' }, // 0
-  { bg: '#ffe0e6', ink: '#c2185b', fur: '#ffffff', inner: '#ff8fab', eyes: 'heart', mouth: 'smile', ears: 'up', prop: 'star' }, // 1
-  { bg: '#ffe4cc', ink: '#d2601a', fur: '#fff8f0', inner: '#ffab91', eyes: 'happy', mouth: 'w', ears: 'wide', prop: 'carrot' }, // 2
-  { bg: '#fff9c4', ink: '#9e8600', fur: '#fffdf2', inner: '#ffcc80', eyes: 'dot', mouth: 'o', ears: 'up' }, // 3
-  { bg: '#e6f7d9', ink: '#4f8a2b', fur: '#ffffff', inner: '#c5e1a5', eyes: 'wink', mouth: 'tongue', ears: 'oneDown', prop: 'leaf' }, // 4
-  { bg: '#d9f5ef', ink: '#00796b', fur: '#f4fffc', inner: '#80cbc4', eyes: 'happy', mouth: 'smile', ears: 'floppy' }, // 5
-  { bg: '#dcefff', ink: '#1565c0', fur: '#ffffff', inner: '#90caf9', eyes: 'surprised', mouth: 'o', ears: 'up' }, // 6
-  { bg: '#e8e3ff', ink: '#5e35b1', fur: '#fbf9ff', inner: '#b39ddb', eyes: 'sleepy', mouth: 'w', ears: 'floppy', prop: 'note' }, // 7
-  { bg: '#ffd9d9', ink: '#c62828', fur: '#ffffff', inner: '#ef9a9a', eyes: 'cool', mouth: 'grin', ears: 'wide', prop: 'bow' }, // 8
-  { bg: '#f3e5d8', ink: '#795548', fur: '#d7b899', inner: '#f2c6a0', eyes: 'dot', mouth: 'w', ears: 'oneDown' }, // 9
-  { bg: '#e3e8ee', ink: '#455a64', fur: '#cfd8dc', inner: '#f8bbd0', eyes: 'sleepy', mouth: 'flat', ears: 'floppy' }, // 10
-  { bg: '#e0f2f1', ink: '#37474f', fur: '#9e9e9e', inner: '#e0c3c3', eyes: 'wink', mouth: 'smile', ears: 'up', prop: 'flower' }, // 11
-  { bg: '#ece6df', ink: '#3e2723', fur: '#6d5446', inner: '#c49a85', eyes: 'happy', mouth: 'tongue', ears: 'wide' }, // 12
+  { bg: '#ece6df', ink: '#3e2723', fur: '#6d5446', inner: '#c49a85', eyes: 'happy', mouth: 'tongue', ears: 'wide' }, // 1
+  { bg: '#e0f2f1', ink: '#37474f', fur: '#9e9e9e', inner: '#e0c3c3', eyes: 'wink', mouth: 'smile', ears: 'up', prop: 'flower' }, // 2
+  { bg: '#e3e8ee', ink: '#455a64', fur: '#cfd8dc', inner: '#f8bbd0', eyes: 'sleepy', mouth: 'flat', ears: 'floppy' }, // 3
+  { bg: '#f3e5d8', ink: '#795548', fur: '#d7b899', inner: '#f2c6a0', eyes: 'dot', mouth: 'w', ears: 'oneDown' }, // 4
+  { bg: '#ffd9d9', ink: '#c62828', fur: '#ffffff', inner: '#ef9a9a', eyes: 'cool', mouth: 'grin', ears: 'wide', prop: 'bow' }, // 5
+  { bg: '#e8e3ff', ink: '#5e35b1', fur: '#fbf9ff', inner: '#b39ddb', eyes: 'sleepy', mouth: 'w', ears: 'floppy', prop: 'note' }, // 6
+  { bg: '#dcefff', ink: '#1565c0', fur: '#ffffff', inner: '#90caf9', eyes: 'surprised', mouth: 'o', ears: 'up' }, // 7
+  { bg: '#d9f5ef', ink: '#00796b', fur: '#f4fffc', inner: '#80cbc4', eyes: 'happy', mouth: 'smile', ears: 'floppy' }, // 8
+  { bg: '#e6f7d9', ink: '#4f8a2b', fur: '#ffffff', inner: '#c5e1a5', eyes: 'wink', mouth: 'tongue', ears: 'oneDown', prop: 'leaf' }, // 9
+  { bg: '#fff9c4', ink: '#9e8600', fur: '#fffdf2', inner: '#ffcc80', eyes: 'dot', mouth: 'o', ears: 'up' }, // 10
+  { bg: '#ffe4cc', ink: '#d2601a', fur: '#fff8f0', inner: '#ffab91', eyes: 'happy', mouth: 'w', ears: 'wide', prop: 'carrot' }, // 11
+  { bg: '#ffe0e6', ink: '#c2185b', fur: '#ffffff', inner: '#ff8fab', eyes: 'heart', mouth: 'smile', ears: 'up', prop: 'star' }, // 12
+  { bg: '#fff3c4', ink: '#b8860b', fur: '#ffffff', inner: '#ffb3c1', eyes: 'sparkle', mouth: 'grin', ears: 'up', prop: 'crown' }, // 13
 ];
 
 let uid = 0;
@@ -182,7 +182,7 @@ function rabbit(look: Look): string {
 }
 
 export function lookOf(num: number): Look {
-  return LOOKS[num] as Look;
+  return LOOKS[num - MIN_NUMBER] as Look;
 }
 
 /** 通常カードの表面。 */
