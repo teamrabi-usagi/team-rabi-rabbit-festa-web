@@ -14,8 +14,9 @@ for (let i = 0; i < 400; i++) {
   if (s.turn === 0 && s.phase === 'build') { await page.click('[data-act=build-confirm]'); continue; }
   if (s.phase === 'roundEnd') { await page.click('[data-testid=next-round]'); continue; }
   if (s.turn === 0 && s.phase === 'play' && s.field === null) break;
-  if (s.turn === 0 && s.phase === 'play') { await page.click('[data-testid=pass-btn]'); await page.click('.pass-dialog button[data-act=pass]:not([disabled])'); continue; }
-  if (await page.locator('[data-act=skip]').isEnabled()) await page.click('[data-act=skip]');
+  if (s.turn === 0 && s.phase === 'play') { await page.click('[data-testid=pass-btn]'); continue; }
+  // 押す直前に自分の番になってボタンが無効になることがあるので、失敗しても続ける
+  if (await page.locator('[data-act=skip]').isEnabled()) await page.click('[data-act=skip]', { timeout: 1000 }).catch(() => {});
   await page.waitForTimeout(100);
 }
 console.log('state', JSON.stringify(await page.evaluate(() => { const s = window.__rabbit8.state; return { phase: s.phase, turn: s.turn, field: s.field, sp: s.players[0].special }; })));

@@ -25,6 +25,8 @@ export type Action =
   | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild'>; readonly cards?: readonly CardId[] }
   /** パス。draw を省略すると、必ず引く設定（forced・swap）では山札があれば山札から1枚引き、それ以外は引かない。 */
   | { readonly type: 'pass'; readonly draw?: DrawSource }
+  /** takeField：場を上回って出した後、直前に場にあった組を手札に加える（true）か加えない（false）か。 */
+  | { readonly type: 'takeField'; readonly take: boolean }
   /** passDraw='swap' のとき、引いた後に捨てる1枚。 */
   | { readonly type: 'swapDiscard'; readonly card: CardId }
   /** ラビット8を宣言して上がる。自分の手番でなくても、手札構築フェーズ中でもよい。 */
@@ -82,6 +84,7 @@ export function createGame(setup: readonly PlayerSetup[], options: RuleOptions =
     revolution: false,
     continuing: false,
     pendingSwap: false,
+    pendingTake: null,
     finishOrder: [],
     leader: null,
     log: [],
@@ -116,6 +119,7 @@ function startRound(state: GameState, rng: Rng): void {
   state.revolution = false;
   state.continuing = false;
   state.pendingSwap = false;
+  state.pendingTake = null;
   state.finishOrder = [];
   state.leader = null;
   state.lastRabbitEight = null;
@@ -178,7 +182,7 @@ function fieldCardsFromCombo(cards: readonly CardId[], combo: Combo): FieldCard[
  * 手番の人が cards（+ワイルド）を出すときに、場に対して出せる解釈の一覧。空なら出せない。
  */
 export function playOptions(state: GameState, playerIndex: number, cards: readonly CardId[], wild: boolean): Combo[] {
-  if (state.phase !== 'play' || state.turn !== playerIndex || state.pendingSwap) {
+  if (state.phase !== 'play' || state.turn !== playerIndex || waiting(state)) {
     return [];
   }
   const p = state.players[playerIndex];
@@ -296,7 +300,7 @@ export function festaKind(state: GameState, card: CardId): 'stairs' | 'same' | n
 }
 
 export function canFesta(state: GameState, playerIndex: number, card: CardId): boolean {
-  if (state.phase !== 'play' || state.turn !== playerIndex || state.pendingSwap) {
+  if (state.phase !== 'play' || state.turn !== playerIndex || waiting(state)) {
     return false;
   }
   const p = state.players[playerIndex];
@@ -393,7 +397,7 @@ function addToField(state: GameState, f: FieldState, kind: 'stairs' | 'same', ca
 }
 
 export function canPass(state: GameState, playerIndex: number): boolean {
-  return state.phase === 'play' && state.turn === playerIndex && !state.pendingSwap && state.field !== null;
+  return state.phase === 'play' && state.turn === playerIndex && !waiting(state) && state.field !== null;
 }
 
 export interface AbilityAvailability {
@@ -406,7 +410,7 @@ export interface AbilityAvailability {
 /** 手番の人が今使える特殊能力（ワイルドは「組に使える可能性がある」かどうか）。 */
 export function abilityAvailability(state: GameState, playerIndex: number): AbilityAvailability {
   const p = state.players[playerIndex];
-  const myTurn = state.phase === 'play' && state.turn === playerIndex && !state.pendingSwap && p !== undefined && !p.out;
+  const myTurn = state.phase === 'play' && state.turn === playerIndex && !waiting(state) && p !== undefined && !p.out;
   if (!myTurn || p === undefined) {
     return { kiri: false, revolution: false, wild: false, overFesta: false };
   }
@@ -443,6 +447,8 @@ export function applyAction(state: GameState, playerIndex: number, action: Actio
       return doSpecial(state, p, action.ability, action.cards);
     case 'pass':
       return doPass(state, p, action.draw);
+    case 'takeField':
+      return doTakeField(state, p, action.take);
     case 'swapDiscard':
       return doSwapDiscard(state, p, action.card);
     default:
@@ -509,7 +515,15 @@ function requirePlayTurn(state: GameState, p: PlayerState): Failure | null {
   if (state.pendingSwap) {
     return fail('pending_swap', '先に捨てるカードを選んでください');
   }
+  if (state.pendingTake !== null) {
+    return fail('pending_take', '先に、場にあったカードを手札に加えるか選んでください');
+  }
   return null;
+}
+
+/** 手番の人の選択待ち（swap で捨てる1枚・takeField で加えるか）。 */
+function waiting(state: GameState): boolean {
+  return state.pendingSwap || state.pendingTake !== null;
 }
 
 function doPlay(
@@ -539,6 +553,8 @@ function doPlay(
   if (wild) {
     useSpecial(p, 'wild');
   }
+  // 上回って出したときの直前の組（フェスタで足したカードを含む。特殊カードは入らない）
+  const beaten = state.field === null ? [] : state.field.cards.flatMap((c) => (c.id === null ? [] : [c.id]));
   const fieldCards = fieldCardsFromCombo(cards, chosen);
   state.played.push(...fieldCards.flatMap((c) => (c.id === null ? [] : [c.id])));
   state.field = {
@@ -553,6 +569,30 @@ function doPlay(
   state.passCount = 0;
   state.continuing = false;
   log(state, p.index, 'play', `${p.name}：${describeCombo(chosen)}を出した（★${chosen.strength}${wild ? '・ワイルド使用' : ''}）`);
+  // 上がるときは選ばない（加えると上がれなくなるだけなので）
+  if (state.options.takeField && beaten.length > 0 && handCount(state, p) > 0) {
+    state.pendingTake = beaten;
+    bump(state);
+    return OK;
+  }
+  afterAct(state, p);
+  return OK;
+}
+
+/** takeField：直前に場にあった組を、全部手札に加えるか、加えないか。 */
+function doTakeField(state: GameState, p: PlayerState, take: boolean): EngineResult {
+  const cards = state.pendingTake;
+  if (state.phase !== 'play' || cards === null) {
+    return fail('bad_phase', '場にあったカードを手札に加える場面ではありません');
+  }
+  state.pendingTake = null;
+  if (take) {
+    p.hand.push(...cards);
+    state.played = state.played.filter((id) => !cards.includes(id));
+    log(state, p.index, 'take', `${p.name}：場にあった${cards.map(cardLabel).join('・')}を手札に加えた`);
+  } else {
+    log(state, p.index, 'take', `${p.name}：場にあったカードは手札に加えなかった`);
+  }
   afterAct(state, p);
   return OK;
 }
@@ -801,6 +841,7 @@ function doRabbitEight(state: GameState, p: PlayerState, rng: Rng): EngineResult
     }
   } else if (wasTurn) {
     state.pendingSwap = false;
+    state.pendingTake = null;
     state.continuing = false;
     advanceAfterOut(state, p);
   }
@@ -889,6 +930,7 @@ function checkRoundEnd(state: GameState): boolean {
   log(state, loser.index, 'round', `第${state.roundNo}ラウンド終了：${loser.name}が最後まで残り、ライフを1つ失った（残り${loser.lives}）`);
   state.parent = loser.index;
   state.continuing = false;
+  state.pendingTake = null;
   if (gameOver) {
     state.phase = 'gameOver';
     state.loser = loser.index;

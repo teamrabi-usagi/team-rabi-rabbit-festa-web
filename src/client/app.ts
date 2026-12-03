@@ -181,6 +181,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       case 'card': {
         if (!isMyTurn()) return;
         const id = Number(el.dataset.id);
+        if (state.pendingTake !== null) return;
         if (state.pendingSwap) {
           ui.selected = ui.selected[0] === id ? [] : [id];
         } else if (ui.selected.includes(id)) {
@@ -254,6 +255,9 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         human(d === 'deck' || d === 'none' ? { type: 'pass', draw: d } : { type: 'pass' });
         return;
       }
+      case 'take':
+        human({ type: 'takeField', take: el.dataset.take === '1' });
+        return;
       case 'swap':
         human({ type: 'swapDiscard', card: ui.selected[0] as CardId });
         return;

@@ -203,6 +203,15 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
     const p = v.players[v.turn];
     return `<div class="hint">${p ? esc(p.name) : ''}の番です…</div>`;
   }
+  if (v.pendingTake !== null) {
+    const cards = v.pendingTake.map((id) => `<span class="card tiny">${cardFaceSvg(id)}</span>`).join('');
+    return `<div class="hint">場を上回りました。直前に場にあったカードを手札に加えますか？（全部加えるか、加えないか）</div>
+      <div class="action-row take-row">
+        <span class="take-cards" data-testid="take-cards">${cards}</span>
+        <button class="primary" data-act="take" data-take="1" data-testid="take-yes">場にあったカードを手札に加える</button>
+        <button data-act="take" data-take="0" data-testid="take-no">加えない</button>
+      </div>`;
+  }
   if (v.pendingSwap) {
     return `<div class="hint">捨てるカードを1枚選んでください。</div>
       <div class="action-row"><button class="primary" data-act="swap" ${ui.selected.length === 1 ? '' : 'disabled'}>このカードを捨てる</button></div>`;

@@ -589,6 +589,11 @@ button.card:hover:not(:disabled) {
   width: 100%;
   padding-left: 54px;
 }
+.take-cards {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
 .pass-options {
   display: flex;
   gap: 10px;

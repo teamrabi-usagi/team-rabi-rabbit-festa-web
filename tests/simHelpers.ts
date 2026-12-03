@@ -32,6 +32,10 @@ export interface SimStats {
   passNoneWithCards: number;
   /** 引かなかったパスのうち、山札が0枚で捨て札の山にはカードがあった回数。 */
   passNoneDiscardLeft: number;
+  /** takeField：直前に場にあった組を手札に加えた／加えなかった回数、加えたカードの枚数。 */
+  takeYes: number;
+  takeNo: number;
+  takeCards: number;
 }
 
 export function totalCards(s: GameState): number {
@@ -52,7 +56,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0, takeYes: 0, takeNo: 0, takeCards: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -76,6 +80,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     const deckLeft = s.deck.length > 0;
     const discardLeft = s.discard.length > 0;
     const discardBefore = s.discard.length;
+    const takeN = s.pendingTake?.length ?? 0;
     const before = s.field === null ? null : { kind: s.field.kind, size: s.field.size };
     const r = applyAction(s, s.turn, action, rng);
     stats.actions++;
@@ -92,6 +97,12 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
       }
       // パスで捨て札の山が減ることはない
       if (s.discard.length < discardBefore) throw new Error(`drew from discard on pass (n=${n}, seed=${seed})`);
+    }
+    if (action.type === 'takeField') {
+      if (action.take) {
+        stats.takeYes++;
+        stats.takeCards += takeN;
+      } else stats.takeNo++;
     }
     if (action.type === 'festa' && s.field?.kind === 'same') {
       stats.festaSame++;

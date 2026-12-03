@@ -45,7 +45,7 @@ export interface FieldState {
   owner: number;
 }
 
-export type LogKind = 'info' | 'build' | 'play' | 'festa' | 'special' | 'pass' | 'flow' | 'out' | 'round' | 'game' | 'rabbit8';
+export type LogKind = 'info' | 'build' | 'play' | 'festa' | 'special' | 'pass' | 'flow' | 'take' | 'out' | 'round' | 'game' | 'rabbit8';
 
 /** ラビット8の宣言（公開した手札）。 */
 export interface RabbitEightDeclaration {
@@ -103,6 +103,8 @@ export interface GameState {
   continuing: boolean;
   /** passDraw='swap' で引いたあと、1枚捨てる待ち。 */
   pendingSwap: boolean;
+  /** 場を上回って出した手番の人が、直前に場にあった組（通常カード）を手札に加えるか選ぶ待ち（takeField）。 */
+  pendingTake: CardId[] | null;
   finishOrder: number[];
   /** 大富豪フェーズの最初に出した人。 */
   leader: number | null;

@@ -48,8 +48,8 @@ async function setHand(player, spec, note) {
     const count = (v) => Math.max(1, 13 - v);
     const card = (v, k) => { let off = 0; for (let u = 1; u < v; u++) off += count(u); return off + count(v) - 1 - k; };
     const want = spec.flatMap(([v, n, from = 0]) => Array.from({ length: n }, (_, k) => card(v, from + k)));
-    const fieldIds = new Set((s.field?.cards ?? []).map((c) => c.id));
-    const avail = want.filter((id) => !fieldIds.has(id) && !s.removed.includes(id));
+    // 場（とその下）に出ているカードは使わない
+    const avail = want.filter((id) => !s.played.includes(id));
     for (const id of avail) {
       for (const arr of [s.deck, s.discard, ...s.players.map((p) => p.hand)]) {
         const i = arr.indexOf(id);
@@ -61,7 +61,7 @@ async function setHand(player, spec, note) {
     p.hand = avail;
     s.log.push({ seq: s.log.length, round: s.roundNo, player: null, kind: 'info', text: `（確認用に置きかえ）${note}` });
     s.version += 1;
-    const total = s.deck.length + s.discard.length + s.removed.length + s.players.reduce((a, q) => a + q.hand.length, 0) + (s.field?.cards.filter((c) => c.id !== null).length ?? 0);
+    const total = s.deck.length + s.discard.length + s.played.length + s.players.reduce((a, q) => a + q.hand.length, 0);
     return { hand: p.hand.length, total };
   }, { player, spec, note });
 }

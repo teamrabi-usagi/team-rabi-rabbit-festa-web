@@ -44,11 +44,12 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
         </div>
         <label>パスしたとき
           <select name="passDraw">
-            <option value="forced" ${r.passDraw === 'forced' ? 'selected' : ''}>山札か捨て札の一番上から必ず1枚引く（既定）</option>
-            <option value="optional" ${r.passDraw === 'optional' ? 'selected' : ''}>山札か捨て札から1枚引いてもよい（引かなくてもよい）</option>
+            <option value="forced" ${r.passDraw === 'forced' ? 'selected' : ''}>山札から必ず1枚引く（山札がなければ引かない。既定）</option>
+            <option value="optional" ${r.passDraw === 'optional' ? 'selected' : ''}>山札から1枚引いてもよい（引かなくてもよい）</option>
             <option value="none" ${r.passDraw === 'none' ? 'selected' : ''}>引かない</option>
-            <option value="swap" ${r.passDraw === 'swap' ? 'selected' : ''}>1枚引いて1枚捨てる（試験用）</option>
+            <option value="swap" ${r.passDraw === 'swap' ? 'selected' : ''}>山札から1枚引いて1枚捨てる（試験用）</option>
           </select></label>
+        <label><input type="checkbox" name="takeField" ${r.takeField ? 'checked' : ''}> 場を上回って出したら、直前に場にあったカードを手札に加えてもよい<span class="muted">既定：加えてもよい</span></label>
         <label>8切りが使える場
           <select name="kiri">
             <option value="single" ${r.kiriRule === 'single' ? 'selected' : ''}>場が1枚出しならどのカードにも（既定）</option>
@@ -78,6 +79,7 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
       rabbitEightWild: fd.get('r8wild') === 'on',
       rabbitEightWildTop: fd.get('r8wildTop') === 'on',
       passDraw: fd.get('passDraw'),
+      takeField: fd.get('takeField') === 'on',
       kiriRule: fd.get('kiri'),
       allowedAbilities: abilities,
       startingLives: Number(fd.get('lives')),

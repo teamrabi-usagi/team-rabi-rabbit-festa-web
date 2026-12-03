@@ -26,10 +26,11 @@ describe('CPUだけで最後まで遊ぶ（既定ルール）', () => {
 });
 
 describe('パスで引けるのは山札からだけ（既定 passDraw=forced）', () => {
-  it('3〜5人・各100ゲームで、山札があるのに引かないパスはなく、パスで捨て札の山から引くこともない', () => {
-    const t = { deck: 0, none: 0, noneDiscardLeft: 0, rounds: 0, actions: 0 };
-    const per: string[] = [];
-    for (const n of [3, 4, 5]) {
+  // 1つのテストに長くかけるとテストの通信がタイムアウトするので、人数ごとに分けて集計する
+  const t = { deck: 0, none: 0, noneDiscardLeft: 0, rounds: 0, actions: 0, takeYes: 0, takeNo: 0 };
+  const per: string[] = [];
+  for (const n of [3, 4, 5]) {
+    it(`${n}人・100ゲームで、山札があるのに引かないパスはなく、パスで捨て札の山から引くこともない`, () => {
       const c = { rounds: 0, actions: 0 };
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
         const { stats } = runCpuGame(n, seed * 7919 + n);
@@ -37,28 +38,35 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
         t.deck += stats.passDeck;
         t.none += stats.passNone;
         t.noneDiscardLeft += stats.passNoneDiscardLeft;
+        t.takeYes += stats.takeYes;
+        t.takeNo += stats.takeNo;
         c.rounds += stats.rounds;
         c.actions += stats.actions;
       }
       t.rounds += c.rounds;
       t.actions += c.actions;
       per.push(`${n}人 ${(c.actions / c.rounds).toFixed(1)}`);
-    }
+    }, 120_000);
+  }
+  it('山札が尽きた後の引かないパス・takeField の両方の選択が実際に起きる。optional と1ラウンドの行動数を比べる', () => {
     expect(t.deck).toBeGreaterThan(0);
     // 山札が尽きて、捨て札の山が残っているのに引かずにパスする場面が実際にある
     expect(t.noneDiscardLeft).toBeGreaterThan(0);
+    // CPUは場にあったカードを加えることも、加えないこともある（takeField）
+    expect(t.takeYes).toBeGreaterThan(0);
+    expect(t.takeNo).toBeGreaterThan(0);
     const o = { rounds: 0, actions: 0 };
     for (const n of [3, 4, 5]) {
-      for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
+      for (let seed = 1; seed <= GAMES_PER_COUNT; seed += 3) {
         const { stats } = runCpuGame(n, seed * 7919 + n, { ...DEFAULT_RULES, passDraw: 'optional' });
         o.rounds += stats.rounds;
         o.actions += stats.actions;
       }
     }
     console.log(
-      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}／forced ${(t.actions / t.rounds).toFixed(1)}・optional ${(o.actions / o.rounds).toFixed(1)}（各300ゲーム）`,
+      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}（場のカードを加えるかの選択を含む。加えた${t.takeYes}回・加えなかった${t.takeNo}回）／forced ${(t.actions / t.rounds).toFixed(1)}（300ゲーム）・optional ${(o.actions / o.rounds).toFixed(1)}（102ゲーム）`,
     );
-  }, 240_000);
+  }, 120_000);
 });
 
 describe('CPUが8切り・オーバーフェスタを実際に使う', () => {

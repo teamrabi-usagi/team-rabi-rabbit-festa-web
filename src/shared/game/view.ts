@@ -42,6 +42,8 @@ export interface PlayerView {
   readonly revolution: boolean;
   readonly continuing: boolean;
   readonly pendingSwap: boolean;
+  /** 手番の人が手札に加えるか選んでいる、直前に場にあった組（選んでいないなら null）。 */
+  readonly pendingTake: readonly CardId[] | null;
   readonly log: readonly LogEntry[];
   readonly lastRound: RoundResult | null;
   readonly loser: number | null;
@@ -82,6 +84,7 @@ export function toPlayerView(state: GameState, viewer: number): PlayerView {
     revolution: state.revolution,
     continuing: state.continuing,
     pendingSwap: state.pendingSwap,
+    pendingTake: state.pendingTake === null ? null : [...state.pendingTake],
     log: state.log,
     lastRound: state.lastRound,
     loser: state.loser,

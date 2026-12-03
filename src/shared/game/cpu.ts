@@ -236,7 +236,8 @@ function knownPile(state: GameState, p: PlayerState): Map<number, CardId> {
 
 /** 見えていないカード（山札の中身の推定に使う。捨て札の山の見えない部分も含む）。 */
 function unseenCards(state: GameState, p: PlayerState): CardId[] {
-  const seen = new Set<CardId>([...p.hand, ...knownPile(state, p).values()]);
+  // この場に出たカード（流れるまで場の下にある）は公開情報
+  const seen = new Set<CardId>([...p.hand, ...knownPile(state, p).values(), ...state.played]);
   if (state.field !== null) {
     for (const c of state.field.cards) {
       if (c.id !== null) seen.add(c.id);
@@ -458,6 +459,13 @@ function decidePassDraw(state: GameState, p: PlayerState, h: readonly number[], 
   return 'none';
 }
 
+/** takeField：加えたほうが手札の評価が上がる（組がつながる・強い組になる）ときだけ加える。 */
+function decideTakeField(state: GameState, p: PlayerState, cards: readonly CardId[]): Action {
+  const A = abilitiesOf(state);
+  const h = tokensOf(p);
+  return { type: 'takeField', take: hv(h.concat(cards), state.revolution, A) > hv(h, state.revolution, A) };
+}
+
 function decideSwapDiscard(state: GameState, p: PlayerState): Action {
   const A = abilitiesOf(state);
   const h = tokensOf(p);
@@ -489,6 +497,9 @@ export function decideCpuAction(state: GameState, playerIndex: number, rng: Rng 
   if (state.pendingSwap) {
     return decideSwapDiscard(state, p);
   }
+  if (state.pendingTake !== null) {
+    return decideTakeField(state, p, state.pendingTake);
+  }
   return decidePlay(state, p, rng);
 }
 
@@ -500,6 +511,9 @@ export function fallbackAction(state: GameState, playerIndex: number): Action {
   }
   if (state.pendingSwap) {
     return { type: 'swapDiscard', card: p.hand[0] as CardId };
+  }
+  if (state.pendingTake !== null) {
+    return { type: 'takeField', take: false };
   }
   if (state.field !== null) {
     return { type: 'pass', draw: 'none' };

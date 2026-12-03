@@ -56,6 +56,8 @@ export interface RuleOptions {
   readonly startingLives: number;
   /** 配る手札の枚数。 */
   readonly handSize: number;
+  /** 場を上回って出した人が、直前に場にあった組を手札に加えるかどうかを選べる。 */
+  readonly takeField: boolean;
 }
 
 export const DEFAULT_RULES: RuleOptions = {
@@ -71,6 +73,7 @@ export const DEFAULT_RULES: RuleOptions = {
   allowedAbilities: ALL_ABILITIES,
   startingLives: 2,
   handSize: 8,
+  takeField: true,
 };
 
 export const MIN_PLAYERS = 3;
@@ -93,6 +96,7 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   if (Array.isArray(partial.allowedAbilities)) {
     r.allowedAbilities = ALL_ABILITIES.filter((a) => (partial.allowedAbilities as unknown[]).includes(a));
   }
+  if (typeof partial.takeField === 'boolean') r.takeField = partial.takeField;
   if (typeof partial.startingLives === 'number' && Number.isInteger(partial.startingLives) && partial.startingLives >= 1 && partial.startingLives <= 9) {
     r.startingLives = partial.startingLives;
   }

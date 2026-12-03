@@ -48,6 +48,7 @@ const st = () => page.evaluate(() => {
     special: s.players[0].special,
     revolution: s.revolution,
     pendingSwap: s.pendingSwap,
+    pendingTake: s.pendingTake,
     roundNo: s.roundNo,
   };
 });
@@ -91,15 +92,25 @@ while (guard++ < 3000) {
     continue;
   }
   if (s.phase === 'build') {
-    // 弱いカード（数字の大きいもの）を2枚捨て、捨て札の山から1枚・山札から1枚引く
-    const sorted = [...s.hand].sort((a, b) => b - a);
+    // 弱いカード（数字の小さいもの）を2枚捨て、山札から2枚引く
+    const sorted = [...s.hand].sort((a, b) => a - b);
     for (const id of sorted.slice(0, 2)) await page.click(`[data-act=card][data-id="${id}"]`);
-    await page.click('[data-act=m-inc]');
     if (!taken.has('build')) {
       await shot('01-build');
       taken.add('build');
     }
     await page.click('[data-act=build-confirm]');
+    continue;
+  }
+  // 場を上回って出した後：直前に場にあったカードを手札に加えるか（最初の1回は加える）
+  if (s.pendingTake !== null) {
+    if (!taken.has('take')) {
+      await shot('07-take-field');
+      taken.add('take');
+      await page.click('[data-testid=take-yes]');
+    } else {
+      await page.click('[data-testid=take-no]');
+    }
     continue;
   }
   if (s.pendingSwap) {
@@ -138,7 +149,7 @@ while (guard++ < 3000) {
   }
   // 弱い順に1枚ずつ試し、出せるものを出す
   let played = false;
-  const tryOrder = [...s.hand].sort((a, b) => b - a);
+  const tryOrder = [...s.hand].sort((a, b) => a - b);
   for (const id of tryOrder) {
     await page.click(`[data-act=card][data-id="${id}"]`);
     if (await enabled('[data-testid=play-btn]')) {
@@ -159,12 +170,9 @@ while (guard++ < 3000) {
     continue;
   }
   if (await enabled('[data-testid=pass-btn]')) {
+    // 既定（forced）ではボタンを押すと山札から自動で1枚引く（optional のときだけダイアログ）
     await page.click('[data-testid=pass-btn]');
-    if (!taken.has('pass')) {
-      await shot('07-pass-dialog');
-      taken.add('pass');
-    }
-    await page.click('.pass-dialog button[data-act=pass]:not([disabled])');
+    if (await page.locator('.pass-dialog').count()) await page.click('.pass-dialog button[data-act=pass]:not([disabled])');
     continue;
   }
   if (s.special === 'held' && (await enabled('[data-testid=special-btn]'))) {

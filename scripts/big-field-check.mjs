@@ -22,7 +22,8 @@ for (let i = 0; i < 400; i++) {
   if (s.turn === 0 && s.phase === 'build') { await page.click('[data-act=build-confirm]'); continue; }
   if (s.phase === 'roundEnd') { await page.click('[data-testid=next-round]'); continue; }
   if (s.turn === 0 && s.phase === 'play') break;
-  if (await page.locator('[data-act=skip]').isEnabled()) await page.click('[data-act=skip]');
+  // 押す直前に自分の番になってボタンが無効になることがあるので、失敗しても続ける
+  if (await page.locator('[data-act=skip]').isEnabled()) await page.click('[data-act=skip]', { timeout: 1000 }).catch(() => {});
   await page.waitForTimeout(100);
 }
 
@@ -33,7 +34,7 @@ const ids = await page.evaluate(() => {
   const count = (v) => Math.max(1, 13 - v);
   const card = (v, k) => { let off = 0; for (let u = 1; u < v; u++) off += count(u); return off + count(v) - 1 - k; };
   const take = (id) => {
-    for (const arr of [s.deck, s.discard, s.removed, ...s.players.map((p) => p.hand)]) {
+    for (const arr of [s.deck, s.discard, s.played, ...s.players.map((p) => p.hand)]) {
       const i = arr.indexOf(id);
       if (i >= 0) arr.splice(i, 1);
     }
@@ -41,18 +42,21 @@ const ids = await page.evaluate(() => {
     return id;
   };
   const back = (cards) => { for (const id of cards) s.deck.push(id); };
-  if (s.field) back(s.field.cards.filter((c) => c.id !== null).map((c) => c.id));
+  // 場（とその下）に出ていたカードは山札へ戻す
+  back(s.played.splice(0));
   back(s.players[0].hand.splice(0));
   const fieldCards = [1, 2, 3, 4, 5, 6, 7].map((v) => take(card(v, 1)));
   const run = [4, 5, 6, 7, 8, 9, 10].map((v) => take(card(v, 0)));
   const extra = [take(card(2, 0)), take(card(11, 0))];
   s.players[0].hand = [...run, ...extra];
   s.field = { cards: fieldCards.map((id) => ({ id, as: null })), kind: 'stairs', size: 7, strength: card(7, 1) + 1, low: 1, top: 7, owner: 1 };
+  s.played = [...fieldCards];
+  s.pendingTake = null;
   s.passCount = 0;
   s.turn = 0;
   s.log.push({ seq: s.log.length, round: s.roundNo, player: null, kind: 'info', text: '（確認用に置きかえ）ミミがオーバーフェスタで1〜7の7枚の階段にした場面' });
   s.version += 1;
-  return { run, total: s.deck.length + s.discard.length + s.removed.length + s.players.reduce((a, p) => a + p.hand.length, 0) + fieldCards.length };
+  return { run, total: s.deck.length + s.discard.length + s.played.length + s.players.reduce((a, p) => a + p.hand.length, 0) };
 });
 console.log('card total', ids.total);
 // 画面を描き直す（「選択を解除」と同じ扱いのボタンを一時的に置いて押す）

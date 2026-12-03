@@ -117,6 +117,7 @@ describe('出す・パス・場の流れ', () => {
     act(s, 0, { type: 'play', cards: [card(7, 0)] });
     act(s, 1, { type: 'pass', draw: 'deck' });
     act(s, 2, { type: 'play', cards: [card(9, 0)] });
+    act(s, 2, { type: 'takeField', take: false });
     act(s, 3, { type: 'pass', draw: 'deck' });
     act(s, 0, { type: 'pass', draw: 'deck' });
     // P1 はさっきパスしたが、まだ流れていないので出せる

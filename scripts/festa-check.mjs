@@ -40,13 +40,14 @@ async function setScene({ field, kind, hand, revolution, note }) {
     const count = (v) => Math.max(1, 13 - v);
     const card = (v, k) => { let off = 0; for (let u = 1; u < v; u++) off += count(u); return off + count(v) - 1 - k; };
     const take = (id) => {
-      for (const arr of [s.deck, s.discard, s.removed, ...s.players.map((p) => p.hand)]) {
+      for (const arr of [s.deck, s.discard, s.played, ...s.players.map((p) => p.hand)]) {
         const i = arr.indexOf(id);
         if (i >= 0) arr.splice(i, 1);
       }
       return id;
     };
-    if (s.field) for (const c of s.field.cards) if (c.id !== null) s.deck.push(c.id);
+    // 場（とその下）に出ていたカードは山札へ戻す
+    s.deck.push(...s.played.splice(0));
     s.field = null;
     for (const id of s.players[0].hand.splice(0)) s.deck.push(id);
     const fieldIds = field.map(([v, k]) => take(card(v, k)));
@@ -61,13 +62,15 @@ async function setScene({ field, kind, hand, revolution, note }) {
       top: Math.max(...nums),
       owner: 1,
     };
+    s.played = [...fieldIds];
+    s.pendingTake = null;
     s.revolution = revolution;
     s.continuing = false;
     s.passCount = 0;
     s.turn = 0;
     s.log.push({ seq: s.log.length, round: s.roundNo, player: null, kind: 'info', text: `（確認用に置きかえ）${note}` });
     s.version += 1;
-    const total = s.deck.length + s.discard.length + s.removed.length + s.players.reduce((a, p) => a + p.hand.length, 0) + fieldIds.length;
+    const total = s.deck.length + s.discard.length + s.played.length + s.players.reduce((a, p) => a + p.hand.length, 0);
     return { hand: s.players[0].hand, total };
   }, { field, kind, hand, revolution, note });
 }
