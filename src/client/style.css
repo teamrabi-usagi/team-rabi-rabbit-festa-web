@@ -59,13 +59,6 @@ button.mini.on {
   background: var(--accent);
   font-weight: 700;
 }
-button.link {
-  border: none;
-  background: none;
-  text-decoration: underline;
-  padding: 0 2px;
-  color: inherit;
-}
 .muted {
   color: var(--muted);
   font-size: 0.88em;
@@ -380,9 +373,21 @@ button.card:hover:not(:disabled) {
 .field-cards {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .field-cards .card {
   width: 104px;
+}
+/* オーバーフェスタで4枚以上になった場 */
+.field-cards.many {
+  gap: 4px;
+}
+.field-cards.many .card {
+  width: 78px;
+}
+.field-cards.many.huge .card {
+  width: 60px;
 }
 .field-label .muted {
   color: #d7ccc8;
@@ -559,8 +564,26 @@ button.card:hover:not(:disabled) {
 .ability-wild .ab-icon {
   background: conic-gradient(#e53935, #fb8c00, #fdd835, #43a047, #1e88e5, #8e24aa, #e53935);
 }
-.ability-doubleFesta .ab-icon {
+.ability-overFesta .ab-icon {
   background: #2e7d32;
+  font-size: 1.1rem;
+}
+.ability.has-choices {
+  border: 1px solid #b89f80;
+  background: #f1f8e9;
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+.ability.has-choices .ab-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.ab-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  padding-left: 54px;
 }
 .pass-options {
   display: flex;
@@ -571,21 +594,6 @@ button.card:hover:not(:disabled) {
   display: flex;
   align-items: center;
   padding: 8px 14px;
-}
-.pile-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.top-tag {
-  position: absolute;
-  top: -6px;
-  left: 2px;
-  background: #ff9800;
-  color: #fff;
-  font-size: 10px;
-  padding: 0 4px;
-  border-radius: 4px;
 }
 .result-table {
   width: 100%;

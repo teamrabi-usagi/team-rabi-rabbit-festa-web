@@ -9,6 +9,14 @@ import { seededRng } from './rng.js';
 export interface SimStats {
   rounds: number;
   actions: number;
+  /** 8切りが使われた回数。 */
+  kiri: number;
+  /** オーバーフェスタが使われた回数。 */
+  overFesta: number;
+  /** 場の枚数の最大（オーバーフェスタで4枚以上になる）。 */
+  maxField: number;
+  /** 同じ数字の場の枚数の最大（同じ数字のオーバーフェスタで4枚以上になる）。 */
+  maxSame: number;
 }
 
 export function totalCards(s: GameState): number {
@@ -29,7 +37,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -45,6 +53,10 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     if (!r.ok) {
       throw new Error(`CPU action rejected (n=${n}, seed=${seed}): ${r.code} ${JSON.stringify(action)}`);
     }
+    if (action.type === 'special' && action.ability === 'kiri') stats.kiri++;
+    if (action.type === 'special' && action.ability === 'overFesta') stats.overFesta++;
+    stats.maxField = Math.max(stats.maxField, s.field?.size ?? 0);
+    if (s.field?.kind === 'same') stats.maxSame = Math.max(stats.maxSame, s.field.size);
     if (totalCards(s) !== DECK_SIZE) throw new Error(`card count mismatch (n=${n}, seed=${seed})`);
   }
   stats.rounds++;

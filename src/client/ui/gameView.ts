@@ -8,12 +8,12 @@ import { ABILITY_LABELS } from '../../shared/types.js';
 import { cardNumber, cardStar, KIRI_STAR_LIMIT } from '../../shared/rules/cards.js';
 import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
-import type { AbilityAvailability } from '../../shared/game/engine.js';
+import type { AbilityAvailability, OverFestaOptions } from '../../shared/game/engine.js';
 import type { LogEntry } from '../../shared/game/state.js';
 import { cardBackSvg, cardFaceSvg, specialCardSvg, wildFaceSvg } from './cardArt.js';
 import type { Speed } from './settings.js';
 
-export type Dialog = null | 'special' | 'pass' | 'discardPile';
+export type Dialog = null | 'special' | 'pass';
 
 export interface UiState {
   selected: CardId[];
@@ -34,6 +34,8 @@ export interface Controls {
   readonly canFesta: boolean;
   readonly festaTarget: number | null;
   readonly abilities: AbilityAvailability;
+  /** オーバーフェスタで足せるカード（連番・同じ数字それぞれ先頭から n 枚を選ぶ）。使えなければ null。 */
+  readonly overFesta: OverFestaOptions | null;
   readonly canPass: boolean;
   readonly passDraw: { readonly deck: boolean; readonly discard: boolean; readonly none: boolean };
   readonly anyPlay: boolean;
@@ -97,17 +99,17 @@ function fieldView(v: PlayerView): string {
       : f.kind === 'single'
         ? `${f.low}の1枚出し`
         : f.kind === 'same'
-          ? `${f.low}の${f.size === 2 ? 'ペア' : '3枚'}`
+          ? `${f.low}の${f.size === 2 ? 'ペア' : `${f.size}枚`}`
           : `${f.low}〜${f.top}の階段（${f.size}枚）`;
   return `
     <div class="field">
-      <div class="field-cards">${cards}</div>
+      <div class="field-cards ${f.cards.length > 3 ? 'many' : ''} ${f.cards.length > 7 ? 'huge' : ''}" data-testid="field-cards">${cards}</div>
       <div class="field-label"><b>${desc}</b>　強さ ★${f.strength}　<span class="muted">出した人：${owner ? esc(owner.name) : ''}・パス${v.passCount}</span></div>
     </div>`;
 }
 
 function pileView(v: PlayerView): string {
-  const top = v.discard[v.discard.length - 1];
+  const top = v.discardTop;
   return `
     <div class="piles">
       <div class="pile">
@@ -115,8 +117,8 @@ function pileView(v: PlayerView): string {
         <div class="pile-label">山札 <b data-testid="deck-count">${v.deckCount}</b>枚</div>
       </div>
       <div class="pile">
-        <div class="card pile-card">${top !== undefined ? cardFaceSvg(top) : '<div class="empty-slot">なし</div>'}</div>
-        <div class="pile-label">捨て札 <b>${v.discard.length}</b>枚 <button class="link" data-act="discard-view">一覧</button></div>
+        <div class="card pile-card">${top !== null ? cardFaceSvg(top) : '<div class="empty-slot">なし</div>'}</div>
+        <div class="pile-label" title="捨て札の山は一番上だけが見えます">捨て札 <b data-testid="discard-count">${v.discardCount}</b>枚</div>
       </div>
       <div class="pile removed"><div class="pile-label muted">除外 ${v.removedCount}枚</div></div>
     </div>`;
@@ -152,7 +154,7 @@ function mySpecial(v: PlayerView, me: PublicPlayerView, c: Controls, ui: UiState
   if (!me.specialHeld) {
     return `<div class="my-special used"><div class="card small dim">${specialCardSvg('使用済み')}</div><div class="muted">特殊：${me.usedAbility ? ABILITY_LABELS[me.usedAbility] : '使用済'}</div></div>`;
   }
-  const usable = c.myTurn && v.phase === 'play' && (c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.doubleFesta);
+  const usable = c.myTurn && v.phase === 'play' && (c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.overFesta);
   return `<div class="my-special ${ui.wildMode ? 'wild-on' : ''}">
     <button class="card small ${usable ? 'usable' : ''}" data-act="special-open" ${usable ? '' : 'disabled'} title="特殊カード（手元）">${specialCardSvg(ui.wildMode ? 'ワイルドで使う' : '手元の特殊カード')}</button>
     <div class="muted">${v.options.specialInHand ? '手札に数える' : '手元（出し切り不要）'}</div>
@@ -198,7 +200,10 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
   if (f === null) {
     need = v.continuing ? '革命を使いました。続けて出してください。' : 'あなたが出す番です（場は空）。1枚出し・階段（2〜3枚）・同じ数字（2〜3枚）から選んで出してください。';
   } else {
-    need = `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数の組なら出せます。`;
+    need =
+      f.size > 3
+        ? `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。一度に出せるのは3枚までなので、出して上回ることはできません。`
+        : `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数の組なら出せます。`;
     if (!c.anyPlay) need += ' 出せる組がありません。';
     if (c.festaTarget !== null) need += ` フェスタ：${c.festaTarget}を足せます（光っているカード）。`;
     if (v.continuing) need = '革命を使いました。続けて出すか、パスしてください。 ' + need;
@@ -208,32 +213,66 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
     <div class="action-row">
       ${playButtons}
       <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${c.festaTarget !== null ? `（${c.festaTarget}を足す）` : ''}</button>
-      <button class="special-btn" data-act="special-open" ${c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.doubleFesta ? '' : 'disabled'} data-testid="special-btn">特殊カード</button>
+      <button class="special-btn" data-act="special-open" ${c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.overFesta ? '' : 'disabled'} data-testid="special-btn">特殊カード</button>
       ${ui.wildMode ? '<button data-act="wild-cancel">ワイルドをやめる</button>' : ''}
       <button class="pass-btn" data-act="pass-open" ${c.canPass ? '' : 'disabled'} data-testid="pass-btn">パス</button>
       ${ui.selected.length > 0 ? '<button data-act="clear-sel">選択を解除</button>' : ''}
     </div>`;
 }
 
-const ABILITY_HELP: Readonly<Record<Ability, string>> = {
-  kiri: `場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のとき、場を流してあなたが次を出す。`,
-  revolution: 'このラウンドの間、強さが逆転（★が低いほど強い）。使った後も続けて出せる。',
-  wild: 'どのカードの代わりにもなる。組の一部にするか、1枚出し（★0）として出す。',
-  doubleFesta: '場が1枚のとき、次とさらに次の数字の2枚を足して3枚の階段にする。これで上がってもよい。',
-};
+function abilityHelp(a: Ability, v: PlayerView): string {
+  switch (a) {
+    case 'kiri': {
+      const rule = v.options.kiriRule;
+      const when = rule === 'any' ? '場にカードがあるとき' : rule === 'single' ? '場が1枚出しのとき（どのカードでも）' : `場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のとき`;
+      return `${when}、場を流してあなたが次を出す。`;
+    }
+    case 'revolution':
+      return 'このラウンドの間、強さが逆転（★が低いほど強い）。使った後も続けて出せる。';
+    case 'wild':
+      return 'どのカードの代わりにもなる。組の一部にするか、1枚出し（★0）として出す。';
+    case 'overFesta':
+      return '場の枚数の上限（3枚）を超えて何枚でも足す。1枚出し・階段の場には次の数字からの連番、1枚出し・同じ数字の場には同じ数字。強さは足したカードを含めた★の最大。これで上がってもよい。';
+  }
+}
 
-const ABILITY_ICON: Readonly<Record<Ability, string>> = { kiri: '✂8', revolution: '⟲', wild: '？', doubleFesta: '+2' };
+const ABILITY_ICON: Readonly<Record<Ability, string>> = { kiri: '✂8', revolution: '⟲', wild: '？', overFesta: '+∞' };
+
+/** オーバーフェスタ：足し方（連番・同じ数字）と枚数ごとのボタン。 */
+function overFestaChoices(v: PlayerView, of: OverFestaOptions): string {
+  const f = v.field;
+  if (f === null || f.low === null || f.top === null) return '';
+  const low = f.low;
+  const top = f.top;
+  const run = of.run
+    .map((_, i) => {
+      const n = i + 1;
+      return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="run" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-run-${n}">連番${n}枚（${top + 1}${n > 1 ? `〜${top + n}` : ''}）→ ${low}〜${top + n}の階段${f.size + n}枚</button>`;
+    })
+    .join('');
+  const same = of.same
+    .map((_, i) => {
+      const n = i + 1;
+      const star = Math.max(f.strength, ...of.same.slice(0, n).map(cardStar));
+      return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="same" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-same-${n}">同じ数字${n}枚（${low}）→ ${low}が${f.size + n}枚・★${star}</button>`;
+    })
+    .join('');
+  return run + same;
+}
 
 function specialDialog(v: PlayerView, c: Controls): string {
   const allowed = v.options.allowedAbilities;
-  const items = (['kiri', 'revolution', 'wild', 'doubleFesta'] as const)
+  const items = (['kiri', 'revolution', 'wild', 'overFesta'] as const)
     .map((a) => {
       const ok = c.abilities[a];
       const reason = !allowed.includes(a) ? '（この設定では使えません）' : ok ? '' : '（いまは使えません）';
-      return `<button class="ability ability-${a}" data-act="ability" data-ability="${a}" ${ok ? '' : 'disabled'} data-testid="ability-${a}">
-        <span class="ab-icon">${ABILITY_ICON[a]}</span>
-        <span class="ab-text"><b>${ABILITY_LABELS[a]}</b> ${reason}<br><small>${ABILITY_HELP[a]}</small></span>
-      </button>`;
+      const body = `<span class="ab-icon">${ABILITY_ICON[a]}</span>
+        <span class="ab-text"><b>${ABILITY_LABELS[a]}</b> ${reason}<br><small>${abilityHelp(a, v)}</small></span>`;
+      if (a === 'overFesta' && ok && c.overFesta !== null) {
+        // 枚数を選ぶボタンを中に並べる（ボタンの入れ子はできないので div にする）
+        return `<div class="ability ability-${a} has-choices" data-testid="ability-${a}">${body}<span class="ab-choices">${overFestaChoices(v, c.overFesta)}</span></div>`;
+      }
+      return `<button class="ability ability-${a}" data-act="ability" data-ability="${a}" ${ok ? '' : 'disabled'} data-testid="ability-${a}">${body}</button>`;
     })
     .join('');
   return modal(
@@ -245,7 +284,7 @@ function specialDialog(v: PlayerView, c: Controls): string {
 }
 
 function passDialog(v: PlayerView, c: Controls): string {
-  const top = v.discard[v.discard.length - 1];
+  const top = v.discardTop;
   const rule = v.options.passDraw;
   const note = rule === 'swap' ? '（試験用ルール：1枚引いて、そのあと1枚捨てます）' : rule === 'none' ? '（この設定では引けません）' : '（引かなくてもよい。引くと手札が増えます）';
   return modal(
@@ -253,21 +292,10 @@ function passDialog(v: PlayerView, c: Controls): string {
      <div class="pass-options">
        <button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">引かない</button>
        <button data-act="pass" data-draw="deck" ${c.passDraw.deck ? '' : 'disabled'}><span class="card tiny">${cardBackSvg()}</span>山札から1枚</button>
-       <button data-act="pass" data-draw="discard" ${c.passDraw.discard ? '' : 'disabled'}><span class="card tiny">${top !== undefined ? cardFaceSvg(top) : ''}</span>捨て札の一番上</button>
+       <button data-act="pass" data-draw="discard" ${c.passDraw.discard ? '' : 'disabled'}><span class="card tiny">${top !== null ? cardFaceSvg(top) : ''}</span>捨て札の一番上</button>
      </div>
      <div class="action-row"><button data-act="close">やめる</button></div>`,
     'pass-dialog',
-  );
-}
-
-function discardDialog(v: PlayerView): string {
-  const cards = [...v.discard]
-    .reverse()
-    .map((id, i) => `<div class="card small">${cardFaceSvg(id)}${i === 0 ? '<span class="top-tag">一番上</span>' : ''}</div>`)
-    .join('');
-  return modal(
-    `<h2>捨て札の山（${v.discard.length}枚・左が一番上）</h2><p class="muted">捨て札は表向きなので、全員が見られる情報として一覧できます。</p><div class="pile-list">${cards}</div><div class="action-row"><button data-act="close">閉じる</button></div>`,
-    'discard-dialog',
   );
 }
 
@@ -329,7 +357,6 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   else if (v.phase === 'gameOver') dialog = gameOverDialog(v);
   else if (ui.dialog === 'special') dialog = specialDialog(v, c);
   else if (ui.dialog === 'pass') dialog = passDialog(v, c);
-  if (ui.dialog === 'discardPile') dialog = discardDialog(v);
 
   root.innerHTML = `
   <div class="table ${v.revolution ? 'revolution' : ''}">

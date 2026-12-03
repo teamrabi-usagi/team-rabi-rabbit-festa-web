@@ -9,19 +9,20 @@ export type Rng = () => number;
 /** 通常カードのID（0〜78）。ID昇順＝数字昇順＝★降順。 */
 export type CardId = number;
 
-export type Ability = 'kiri' | 'revolution' | 'wild' | 'doubleFesta';
+export type Ability = 'kiri' | 'revolution' | 'wild' | 'overFesta';
 
-export const ALL_ABILITIES: readonly Ability[] = ['kiri', 'revolution', 'wild', 'doubleFesta'];
+export const ALL_ABILITIES: readonly Ability[] = ['kiri', 'revolution', 'wild', 'overFesta'];
 
 export const ABILITY_LABELS: Readonly<Record<Ability, string>> = {
   kiri: '8切り',
   revolution: '革命',
   wild: 'ワイルド',
-  doubleFesta: 'ダブルフェスタ',
+  overFesta: 'オーバーフェスタ',
 };
 
 export type PassDrawRule = 'optional' | 'none' | 'swap';
-export type KiriRule = 'single-under-8' | 'any';
+/** 'single'＝場が1枚出しならどのカードにも／'single-under-8'＝1枚出しで★49以下（旧）／'any'＝どの型の場にも（旧）。 */
+export type KiriRule = 'single' | 'single-under-8' | 'any';
 
 /**
  * 【オプション】のルール設定値（1か所にまとめる）。既定値は docs/rules-v3.md の太字。
@@ -29,7 +30,7 @@ export type KiriRule = 'single-under-8' | 'any';
 export interface RuleOptions {
   /** false＝特殊カードは手札に数えず手元に置く（出し切る必要はない）。 */
   readonly specialInHand: boolean;
-  /** フェスタで足せる場の最大枚数（3＝3枚の場には足せない）。 */
+  /** フェスタで足せる場の最大枚数（3＝3枚の場には足せない）。オーバーフェスタには関係しない。 */
   readonly festaMaxField: 3 | 4;
   /** パス後の引き方。 */
   readonly passDraw: PassDrawRule;
@@ -49,7 +50,7 @@ export const DEFAULT_RULES: RuleOptions = {
   specialInHand: false,
   festaMaxField: 3,
   passDraw: 'optional',
-  kiriRule: 'single-under-8',
+  kiriRule: 'single',
   allowedAbilities: ALL_ABILITIES,
   startingLives: 2,
   handSize: 8,
@@ -65,7 +66,7 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   if (typeof partial.specialInHand === 'boolean') r.specialInHand = partial.specialInHand;
   if (partial.festaMaxField === 3 || partial.festaMaxField === 4) r.festaMaxField = partial.festaMaxField;
   if (partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
-  if (partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
+  if (partial.kiriRule === 'single' || partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
   if (Array.isArray(partial.allowedAbilities)) {
     r.allowedAbilities = ALL_ABILITIES.filter((a) => (partial.allowedAbilities as unknown[]).includes(a));
   }

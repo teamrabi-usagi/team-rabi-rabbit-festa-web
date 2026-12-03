@@ -75,13 +75,18 @@ while (guard++ < 3000) {
     await page.click('[data-testid=next-round]');
     continue;
   }
+  if (s.field !== null && s.field.size >= 4 && !taken.has('bigfield')) {
+    await shot('15-over-festa-field');
+    taken.add('bigfield');
+  }
   const myTurn = s.turn === 0 && !s.out;
   if (!myTurn) {
     if (s.revolution && !taken.has('rev')) {
       await shot('06-revolution');
       taken.add('rev');
     }
-    if (await enabled('[data-act=skip]')) await page.click('[data-act=skip]');
+    // 押す直前に自分の番になってボタンが無効になることがあるので、失敗しても続ける
+    if (await enabled('[data-act=skip]')) await page.click('[data-act=skip]', { timeout: 1000 }).catch(() => {});
     await page.waitForTimeout(60);
     continue;
   }
@@ -102,19 +107,33 @@ while (guard++ < 3000) {
     await page.click('[data-act=swap]');
     continue;
   }
-  // 特殊カードの選択画面
-  if (s.special === 'held' && s.field !== null && (await enabled('[data-testid=special-btn]')) && !taken.has('special')) {
+  // 特殊カード：オーバーフェスタを1回、8切りを1回（別のラウンドで）使ってスクリーンショットを撮る
+  if (s.special === 'held' && s.field !== null && (await enabled('[data-testid=special-btn]')) && !(taken.has('over') && taken.has('kiri'))) {
     await page.click('[data-testid=special-btn]');
-    await shot('03-special-select');
-    taken.add('special');
-    for (const ab of ['kiri', 'revolution']) {
-      if (await enabled(`[data-testid=ability-${ab}]`)) {
-        await page.click(`[data-testid=ability-${ab}]`);
-        humanSpecial = ab;
-        break;
-      }
+    // 場が4枚以上になる足し方があるときだけ使う（いちばん多く足せるボタン）
+    const results = await page.locator('[data-testid^=over-festa-]').evaluateAll((els) => els.map((e) => Number(e.dataset.result)));
+    const bestIdx = results.reduce((bi, v, i) => (v > (results[bi] ?? 0) ? i : bi), 0);
+    if (!taken.has('over') && results.length > 0 && (results[bestIdx] ?? 0) >= 4) {
+      await shot('11-over-festa-select');
+      await page.locator('[data-testid^=over-festa-]').nth(bestIdx).click();
+      await shot('12-over-festa-done');
+      taken.add('over');
+      humanSpecial += 'overFesta ';
+      continue;
     }
-    if (humanSpecial) continue;
+    // 8切りは★50以上の1枚（旧ルールでは切れなかった場）に使う
+    if (!taken.has('kiri') && s.field.strength >= 50 && (await enabled('[data-testid=ability-kiri]'))) {
+      await shot('13-kiri-select');
+      await page.click('[data-testid=ability-kiri]');
+      await shot('14-kiri-done');
+      taken.add('kiri');
+      humanSpecial += 'kiri ';
+      continue;
+    }
+    if (!taken.has('special')) {
+      await shot('03-special-select');
+      taken.add('special');
+    }
     await page.click('[data-act=close]');
   }
   // 弱い順に1枚ずつ試し、出せるものを出す
@@ -159,6 +178,6 @@ while (guard++ < 3000) {
   throw new Error(`stuck on my turn: ${JSON.stringify(s)}`);
 }
 const final = await st();
-console.log(JSON.stringify({ final: final.phase, rounds: final.roundNo, humanPlays, humanSpecial, errors }, null, 1));
+console.log(JSON.stringify({ final: final.phase, rounds: final.roundNo, humanPlays, humanSpecial, taken: [...taken], errors }, null, 1));
 await browser.close();
 if (final.phase !== 'gameOver' || errors.length) process.exit(1);

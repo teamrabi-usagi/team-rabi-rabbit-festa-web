@@ -228,8 +228,9 @@ function iconWild(x: number, y: number): string {
     .join('');
   return `<g transform="translate(${x} ${y})">${seg}<circle r="5.6" fill="#fff"/><text y="4" text-anchor="middle" font-size="10" font-weight="900" fill="#4a148c" font-family="Arial,sans-serif">?</text></g>`;
 }
-function iconDoubleFesta(x: number, y: number): string {
-  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/><rect x="-7" y="1" width="4" height="4" fill="#43a047"/><rect x="-2" y="-3" width="4" height="8" fill="#66bb6a"/><rect x="3" y="-7" width="4" height="12" fill="#81c784"/><text x="-4.5" y="-2.5" text-anchor="middle" font-size="6" font-weight="900" fill="#1b5e20" font-family="Arial,sans-serif">+2</text></g>`;
+/** オーバーフェスタ：上限の線（点線）を超えて伸びる4段の階段と上向きの矢印。 */
+function iconOverFesta(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/><rect x="-8" y="3" width="3.2" height="3" fill="#43a047"/><rect x="-4.2" y="0" width="3.2" height="6" fill="#4caf50"/><rect x="-0.4" y="-3" width="3.2" height="9" fill="#66bb6a"/><rect x="3.4" y="-6.5" width="3.2" height="12.5" fill="#ff7043"/><line x1="-8.5" y1="-3" x2="8.5" y2="-3" stroke="#1b5e20" stroke-width="0.8" stroke-dasharray="1.4 1"/><path d="M5 -7.5l-2.4 2.6h1.6v2h1.6v-2h1.6z" fill="#bf360c" transform="translate(0 -1.4)"/></g>`;
 }
 
 /** 特殊カードの表面（通常カードとは枠も色も違う）。 */
@@ -257,10 +258,10 @@ export function specialCardSvg(caption = 'SPECIAL', overlay = ''): string {
       <path d="${starPath(56, 64, 3.2, 1.4)}" fill="#7b1fa2"/>
       <path d="M46 71q4 4 8 0" stroke="#7b1fa2" stroke-width="1.6" fill="none" stroke-linecap="round"/>
     </g>
-    <g transform="translate(30 68) scale(1.15) translate(-30 -68)">${iconKiri(30, 68)}</g><g transform="translate(70 68) scale(1.15) translate(-70 -68)">${iconRevolution(70, 68)}</g><g transform="translate(30 101) scale(1.15) translate(-30 -101)">${iconWild(30, 101)}</g><g transform="translate(70 101) scale(1.15) translate(-70 -101)">${iconDoubleFesta(70, 101)}</g>
+    <g transform="translate(30 68) scale(1.15) translate(-30 -68)">${iconKiri(30, 68)}</g><g transform="translate(70 68) scale(1.15) translate(-70 -68)">${iconRevolution(70, 68)}</g><g transform="translate(30 101) scale(1.15) translate(-30 -101)">${iconWild(30, 101)}</g><g transform="translate(70 101) scale(1.15) translate(-70 -101)">${iconOverFesta(70, 101)}</g>
     <g font-family="'Hiragino Sans','Yu Gothic',sans-serif" font-size="7" font-weight="700" fill="#fff8e1" text-anchor="middle">
       <text x="30" y="88">8切り</text><text x="70" y="88">革命</text>
-      <text x="30" y="121">ワイルド</text><text x="70" y="121">Wフェスタ</text>
+      <text x="30" y="121">ワイルド</text><text x="70" y="121" textLength="38" lengthAdjust="spacingAndGlyphs">オーバーフェスタ</text>
     </g>
     <text x="50" y="133.5" text-anchor="middle" font-size="7" font-weight="900" fill="#ffd54f" font-family="'Hiragino Sans','Yu Gothic',sans-serif">${caption}</text>
     ${overlay}

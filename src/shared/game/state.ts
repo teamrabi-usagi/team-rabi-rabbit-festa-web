@@ -23,6 +23,8 @@ export interface PlayerState {
   out: boolean;
   /** このラウンドの手札構築を終えたか。 */
   built: boolean;
+  /** このラウンドに自分が捨て札の山へ置いたカード（自分は覚えていてよい情報。CPUが使う）。 */
+  ownDiscards: CardId[];
 }
 
 /** 場のカード1枚。id が null のものは特殊カード（ワイルド）。 */
@@ -73,6 +75,7 @@ export interface GameState {
   /** 手番の人。 */
   turn: number;
   deck: CardId[];
+  /** 捨て札の山。表向きだが、見えるのは一番上（末尾）だけ。 */
   discard: CardId[];
   /** 除外されたカード（大富豪フェーズで出して場が流れたもの）。 */
   removed: CardId[];

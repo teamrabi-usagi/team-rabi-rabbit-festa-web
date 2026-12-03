@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction } from '../src/shared/game/engine.js';
+import { applyAction, createGame } from '../src/shared/game/engine.js';
+import { DEFAULT_RULES } from '../src/shared/types.js';
 import { __cpuInternals, decideCpuAction } from '../src/shared/game/cpu.js';
 import { cardStar } from '../src/shared/rules/cards.js';
 import { card, playState } from './cardHelpers.js';
@@ -37,6 +38,36 @@ describe('CPUの考え方', () => {
     const a = decideCpuAction(s, 1, seededRng(1));
     // 10 と 9 のどちらを出しても1枚残る。8切りなら場を取って続けて出せる
     expect(['special', 'play']).toContain(a.type);
+    expect(applyAction(s, 1, a).ok).toBe(true);
+  });
+
+  it('捨て札の山の一番上より下（自分が置いていないカード）の中身が変わっても、CPUの判断は変わらない', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = createGame([{ name: 'A', isCpu: true }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }, { name: 'D', isCpu: true }], DEFAULT_RULES, seededRng(seed));
+      // 何人か構築を進めてから（自分が置いたカードが山に混ざる局面も含める）
+      for (let k = 0; k < seed % 4; k++) {
+        const a = decideCpuAction(s, s.turn, seededRng(seed + k));
+        expect(applyAction(s, s.turn, a, seededRng(seed + k)).ok).toBe(true);
+      }
+      const t = structuredClone(s);
+      const me = t.players[t.turn]!;
+      // 見えない部分を山札のカードと入れかえる（自分が置いたカードと一番上はそのまま）
+      for (let i = 0; i < t.discard.length - 1; i++) {
+        if (me.ownDiscards.includes(t.discard[i]!)) continue;
+        const j = (i * 7 + seed) % t.deck.length;
+        [t.discard[i], t.deck[j]] = [t.deck[j]!, t.discard[i]!];
+      }
+      expect(t.discard).not.toEqual(s.discard);
+      expect(decideCpuAction(t, t.turn, seededRng(99))).toEqual(decideCpuAction(s, s.turn, seededRng(99)));
+    }
+  });
+
+  it('同じ数字の場で、同じ数字を持っていればオーバーフェスタで足すことがある（ルールに通る）', () => {
+    const s = playState([[card(12, 3), card(12, 4), card(0)], [card(12, 0), card(12, 1), card(5, 0)], [card(3, 0), card(9, 0)]], {
+      turn: 1,
+      field: { kind: 'same', size: 2, strength: cardStar(card(12, 2)), low: 12, top: 12, owner: 0, cards: [{ id: card(12, 2), as: null }, { id: card(12, 5), as: null }] },
+    });
+    const a = decideCpuAction(s, 1, seededRng(1));
     expect(applyAction(s, 1, a).ok).toBe(true);
   });
 

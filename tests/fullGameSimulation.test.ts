@@ -25,6 +25,29 @@ describe('CPUだけで最後まで遊ぶ（既定ルール）', () => {
   }
 });
 
+describe('CPUが8切り・オーバーフェスタを実際に使う', () => {
+  it('3〜5人の既定ルールで、8切りが使われ、オーバーフェスタで場が4枚以上になる（階段・同じ数字とも）', () => {
+    let kiri = 0;
+    let overFesta = 0;
+    let maxField = 0;
+    let maxSame = 0;
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= 15; seed++) {
+        const { stats } = runCpuGame(n, seed * 31 + n);
+        kiri += stats.kiri;
+        overFesta += stats.overFesta;
+        maxField = Math.max(maxField, stats.maxField);
+        maxSame = Math.max(maxSame, stats.maxSame);
+      }
+    }
+    expect(kiri).toBeGreaterThan(0);
+    expect(overFesta).toBeGreaterThan(0);
+    expect(maxField).toBeGreaterThanOrEqual(4);
+    expect(maxSame).toBeGreaterThanOrEqual(4);
+    console.log(`8切り${kiri}回・オーバーフェスタ${overFesta}回・場の最大${maxField}枚・同じ数字の場の最大${maxSame}枚（45ゲーム）`);
+  }, 60_000);
+});
+
 describe('CPUだけで最後まで遊ぶ（オプションを変えて）', () => {
   const variants: Partial<RuleOptions>[] = [
     { specialInHand: true },
@@ -32,9 +55,11 @@ describe('CPUだけで最後まで遊ぶ（オプションを変えて）', () =
     { passDraw: 'none' },
     { passDraw: 'swap' },
     { kiriRule: 'any' },
+    { kiriRule: 'single-under-8' },
+    { allowedAbilities: ['overFesta'] },
     { allowedAbilities: [] },
     { allowedAbilities: ['kiri'] },
-    { specialInHand: true, allowedAbilities: ['doubleFesta'] },
+    { specialInHand: true, allowedAbilities: ['overFesta'] },
   ];
   for (const v of variants) {
     it(`${JSON.stringify(v)} でも止まらずに終わる`, () => {

@@ -7,7 +7,7 @@ import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
 import { KIRI_STAR_LIMIT, MAX_NUMBER, allCardIds, cardNumber, cardStar, shuffleInPlace } from '../rules/cards.js';
 import { beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
-import type { FieldCard, GameState, LogKind, PlayerState } from './state.js';
+import type { FieldCard, FieldState, GameState, LogKind, PlayerState } from './state.js';
 
 export type DrawSource = 'none' | 'deck' | 'discard';
 
@@ -17,7 +17,10 @@ export type Action =
   /** カードを出す。wild=true なら特殊カードをワイルドとして組に含める。kind / wildAs で解釈を指定（省略時は既定の解釈）。 */
   | { readonly type: 'play'; readonly cards: readonly CardId[]; readonly wild?: boolean; readonly kind?: ComboKind; readonly wildAs?: number | null }
   | { readonly type: 'festa'; readonly card: CardId }
-  /** 特殊カード（ワイルド以外）。doubleFesta の cards は省略すると★の低いものを自動で選ぶ。 */
+  /**
+   * 特殊カード（ワイルド以外）。overFesta の cards は、場の一番上の次の数字から連番の通常カードか、場と同じ数字の通常カード（1枚以上）。
+   * 省略すると足せるだけ全部（連番を優先）を足す。
+   */
   | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild'>; readonly cards?: readonly CardId[] }
   | { readonly type: 'pass'; readonly draw?: DrawSource }
   /** passDraw='swap' のとき、引いた後に捨てる1枚。 */
@@ -58,6 +61,7 @@ export function createGame(setup: readonly PlayerSetup[], options: RuleOptions =
     usedAbility: null,
     out: false,
     built: false,
+    ownDiscards: [],
   }));
   const state: GameState = {
     options,
@@ -96,6 +100,7 @@ function startRound(state: GameState, rng: Rng): void {
     p.usedAbility = null;
     p.out = false;
     p.built = false;
+    p.ownDiscards = [];
   }
   state.discard = cards.splice(cards.length - options.initialDiscard, options.initialDiscard);
   state.deck = cards;
@@ -243,25 +248,67 @@ export function canKiri(state: GameState, p: PlayerState): boolean {
   if (!canUseAbility(state, p, 'kiri') || f === null) {
     return false;
   }
-  if (state.options.kiriRule === 'any') {
+  const rule = state.options.kiriRule;
+  if (rule === 'any') {
     return true;
   }
-  return f.kind === 'single' && f.size === 1 && f.strength < KIRI_STAR_LIMIT;
+  const single = f.kind === 'single' && f.size === 1;
+  return rule === 'single' ? single : single && f.strength < KIRI_STAR_LIMIT;
 }
 
-/** ダブルフェスタで足す2枚の候補（★の低い順に選ぶ）。使えなければ null。 */
-export function doubleFestaCards(state: GameState, p: PlayerState): [CardId, CardId] | null {
+/** 8切りが使えないときの説明（kiriRule ごと）。 */
+function kiriRuleText(state: GameState): string {
+  const rule = state.options.kiriRule;
+  return rule === 'any' ? '場にカードがありません' : rule === 'single' ? '8切りは場が1枚出しのときだけ使えます' : `8切りは場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のときだけ使えます`;
+}
+
+/** オーバーフェスタで足せるカード。どちらも先頭から k 枚が「k 枚足すとき」のカード。 */
+export interface OverFestaOptions {
+  /** 連番（場の一番上の次の数字から。各数字は★の低いカード）。1枚出しか階段の場のとき。 */
+  readonly run: readonly CardId[];
+  /** 場と同じ数字（★の高い順）。1枚出しか同じ数字の場のとき。 */
+  readonly same: readonly CardId[];
+}
+
+/**
+ * オーバーフェスタで足せるカード（場の枚数の上限はない）。使えなければ null。
+ * 1枚出しの場には、連番を足して階段にするか、同じ数字を足して同じ数字の組にするかを選べる。
+ */
+export function overFestaOptions(state: GameState, p: PlayerState): OverFestaOptions | null {
   const f = state.field;
-  if (!canUseAbility(state, p, 'doubleFesta') || f === null || f.size !== 1 || f.top === null || f.low === null) {
+  if (!canUseAbility(state, p, 'overFesta') || f === null || f.top === null || f.low === null) {
     return null;
   }
-  if (state.options.festaMaxField < 3 || f.top + 2 > MAX_NUMBER) {
+  const run: CardId[] = [];
+  if (f.kind !== 'same') {
+    for (let v = f.top + 1; v <= MAX_NUMBER; v++) {
+      const id = p.hand.filter((c) => cardNumber(c) === v).sort((a, b) => cardStar(a) - cardStar(b))[0];
+      if (id === undefined) break;
+      run.push(id);
+    }
+  }
+  const same: CardId[] = [];
+  if (f.kind !== 'stairs') {
+    const v = f.low;
+    same.push(...p.hand.filter((c) => cardNumber(c) === v).sort((a, b) => cardStar(b) - cardStar(a)));
+  }
+  return run.length > 0 || same.length > 0 ? { run, same } : null;
+}
+
+/** cards がオーバーフェスタで足せる組なら、足した後の場の型を返す。 */
+function overFestaKind(f: FieldState, p: PlayerState, cards: readonly CardId[]): 'stairs' | 'same' | null {
+  if (f.top === null || f.low === null || cards.length === 0 || new Set(cards).size !== cards.length || !cards.every((id) => p.hand.includes(id))) {
     return null;
   }
-  const pick = (v: number): CardId | undefined => p.hand.filter((id) => cardNumber(id) === v).sort((a, b) => cardStar(a) - cardStar(b))[0];
-  const a = pick(f.top + 1);
-  const b = pick(f.top + 2);
-  return a !== undefined && b !== undefined ? [a, b] : null;
+  const top = f.top;
+  const low = f.low;
+  if (f.kind !== 'same' && cards.every((id, i) => cardNumber(id) === top + 1 + i)) {
+    return 'stairs';
+  }
+  if (f.kind !== 'stairs' && cards.every((id) => cardNumber(id) === low)) {
+    return 'same';
+  }
+  return null;
 }
 
 export function canPass(state: GameState, playerIndex: number): boolean {
@@ -272,7 +319,7 @@ export interface AbilityAvailability {
   readonly kiri: boolean;
   readonly revolution: boolean;
   readonly wild: boolean;
-  readonly doubleFesta: boolean;
+  readonly overFesta: boolean;
 }
 
 /** 手番の人が今使える特殊能力（ワイルドは「組に使える可能性がある」かどうか）。 */
@@ -280,13 +327,13 @@ export function abilityAvailability(state: GameState, playerIndex: number): Abil
   const p = state.players[playerIndex];
   const myTurn = state.phase === 'play' && state.turn === playerIndex && !state.pendingSwap && p !== undefined && !p.out;
   if (!myTurn || p === undefined) {
-    return { kiri: false, revolution: false, wild: false, doubleFesta: false };
+    return { kiri: false, revolution: false, wild: false, overFesta: false };
   }
   return {
     kiri: canKiri(state, p),
     revolution: canUseAbility(state, p, 'revolution'),
     wild: canPlayWild(state, p),
-    doubleFesta: doubleFestaCards(state, p) !== null,
+    overFesta: overFestaOptions(state, p) !== null,
   };
 }
 
@@ -342,12 +389,14 @@ function doBuild(state: GameState, p: PlayerState, discard: readonly CardId[], f
   p.hand = p.hand.filter((id) => !discard.includes(id)).concat(drawn);
   // 引いた後に、捨てたカードを捨て札の山に置く（配列の最後が一番上）。
   state.discard.push(...discard);
+  p.ownDiscards.push(...discard);
   p.built = true;
   if (k === 0) {
     log(state, p.index, 'build', `${p.name}：手札をそのまま残した`);
   } else {
+    // 捨て札の山は一番上しか見えないので、ログにも捨てたカードの中身は書かない（一番上は画面で見える）。
     const src = fromDiscard === 0 ? `山札から${k}枚` : fromDiscard === k ? `捨て札の山から${k}枚` : `捨て札の山から${fromDiscard}枚・山札から${k - fromDiscard}枚`;
-    log(state, p.index, 'build', `${p.name}：${k}枚捨てて（${discard.map(cardLabel).join('・')}）、${src}引いた`);
+    log(state, p.index, 'build', `${p.name}：${k}枚捨てて、${src}引いた`);
   }
   if (state.players.every((q) => q.built)) {
     state.phase = 'play';
@@ -453,7 +502,7 @@ function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, '
   }
   if (ability === 'kiri') {
     if (!canKiri(state, p)) {
-      return fail('cannot_kiri', state.field === null ? '場にカードがありません' : `8切りは場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のときだけ使えます`);
+      return fail('cannot_kiri', state.field === null ? '場にカードがありません' : kiriRuleText(state));
     }
     useSpecial(p, 'kiri');
     log(state, p.index, 'special', `${p.name}：特殊カードで8切り！ 場を流した`);
@@ -490,37 +539,35 @@ function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, '
     bump(state);
     return OK;
   }
-  // doubleFesta
-  const auto = doubleFestaCards(state, p);
+  // overFesta
+  const opts = overFestaOptions(state, p);
   const f = state.field;
-  if (auto === null || f === null || f.top === null) {
-    return fail('cannot_double_festa', 'ダブルフェスタは場が1枚で、次とさらに次の数字のカードがあるときだけ使えます');
+  if (opts === null || f === null || f.top === null) {
+    return fail('cannot_over_festa', 'オーバーフェスタは、場が1枚出し・階段なら次の数字から連番の、1枚出し・同じ数字なら同じ数字のカードがあるときだけ使えます');
   }
-  let pair: readonly CardId[] = auto;
-  if (cards !== undefined) {
-    const ok =
-      cards.length === 2 &&
-      p.hand.includes(cards[0] as CardId) &&
-      p.hand.includes(cards[1] as CardId) &&
-      cardNumber(cards[0] as CardId) === f.top + 1 &&
-      cardNumber(cards[1] as CardId) === f.top + 2;
-    if (!ok) {
-      return fail('cannot_double_festa', 'ダブルフェスタで足すカードが正しくありません');
-    }
-    pair = cards;
+  // cards を省略したら足せるだけ全部（連番を優先）
+  const add: readonly CardId[] = cards ?? (opts.run.length > 0 ? opts.run : opts.same);
+  const kind = overFestaKind(f, p, add);
+  if (kind === null) {
+    return fail('cannot_over_festa', 'オーバーフェスタで足すカードは、場の一番上の次の数字からの連番か、場と同じ数字にしてください');
   }
-  useSpecial(p, 'doubleFesta');
-  p.hand = p.hand.filter((id) => !pair.includes(id));
-  for (const id of pair) {
+  useSpecial(p, 'overFesta');
+  p.hand = p.hand.filter((id) => !add.includes(id));
+  for (const id of add) {
     f.cards.push({ id, as: null });
   }
-  f.kind = 'stairs';
-  f.size += 2;
-  f.top += 2;
+  f.kind = kind;
+  f.size += add.length;
+  if (kind === 'stairs') {
+    f.top += add.length;
+  }
+  // 場の強さは足したカードを含めた★の最大（同じ数字を足すと上がることがある）
+  f.strength = Math.max(f.strength, ...add.map(cardStar));
   f.owner = p.index;
   state.passCount = 0;
   state.continuing = false;
-  log(state, p.index, 'special', `${p.name}：特殊カードでダブルフェスタ！ ${pair.map(cardLabel).join('・')}を足して${f.low}〜${f.top}の階段に`);
+  const shape = kind === 'stairs' ? `${f.low}〜${f.top}の階段（${f.size}枚）` : `${f.low}の${f.size}枚`;
+  log(state, p.index, 'special', `${p.name}：特殊カードでオーバーフェスタ！ ${add.map(cardLabel).join('・')}を足して${shape}に（★${f.strength}）`);
   afterAct(state, p);
   return OK;
 }
@@ -573,6 +620,7 @@ function doSwapDiscard(state: GameState, p: PlayerState, card: CardId): EngineRe
   }
   p.hand = p.hand.filter((id) => id !== card);
   state.discard.push(card);
+  p.ownDiscards.push(card);
   state.pendingSwap = false;
   log(state, p.index, 'pass', `${p.name}：${cardLabel(card)}を捨て札の山に置いた`);
   advanceAfterPass(state, p);
@@ -616,7 +664,7 @@ function removeField(state: GameState): void {
   }
 }
 
-/** 出す・フェスタ・ダブルフェスタの後。 */
+/** 出す・フェスタ・オーバーフェスタの後。 */
 function afterAct(state: GameState, p: PlayerState): void {
   if (handCount(state, p) === 0) {
     goOut(state, p);

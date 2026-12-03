@@ -115,7 +115,7 @@ export function describeCombo(c: Combo): string {
     return `${c.low}の1枚出し`;
   }
   if (c.kind === 'same') {
-    return `${c.low}の${c.size === 2 ? 'ペア' : '3枚'}`;
+    return `${c.low}の${c.size === 2 ? 'ペア' : `${c.size}枚`}`;
   }
   const seq: number[] = [];
   for (let v = c.low; v <= (c.top as number); v++) {

@@ -10,6 +10,7 @@ import {
   canPass,
   createGame,
   festaTarget,
+  overFestaOptions,
   playOptions,
   startNextRound,
   type Action,
@@ -85,6 +86,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       canFesta: myTurn && !ui.wildMode && ui.selected.length === 1 && canFesta(state, HUMAN, ui.selected[0] as CardId),
       festaTarget: festaUsable ? target : null,
       abilities: abilityAvailability(state, HUMAN),
+      overFesta: myTurn && me !== undefined && state.phase === 'play' ? overFestaOptions(state, me) : null,
       canPass: passOk,
       passDraw: {
         none: passOk && !(rule === 'swap' && (state.deck.length > 0 || state.discard.length > 0)),
@@ -205,8 +207,16 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
           ui.dialog = null;
           ui.flash = null;
           render();
-        } else if (a === 'kiri' || a === 'revolution' || a === 'doubleFesta') {
+        } else if (a === 'kiri' || a === 'revolution') {
           human({ type: 'special', ability: a });
+        } else if (a === 'overFesta') {
+          // data-from＝連番（run）か同じ数字（same）、data-n＝足す枚数（先頭から n 枚）
+          const of = controls().overFesta;
+          const list = of === null ? [] : el.dataset.from === 'same' ? of.same : of.run;
+          const n = Number(el.dataset.n);
+          if (Number.isInteger(n) && n >= 1 && n <= list.length) {
+            human({ type: 'special', ability: 'overFesta', cards: list.slice(0, n) });
+          }
         }
         return;
       }
@@ -225,10 +235,6 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       }
       case 'swap':
         human({ type: 'swapDiscard', card: ui.selected[0] as CardId });
-        return;
-      case 'discard-view':
-        ui.dialog = 'discardPile';
-        render();
         return;
       case 'close':
         ui.dialog = null;

@@ -13,6 +13,7 @@ npm run dev          # http://localhost:5173/ を開く
 
 - 開始画面で CPU の人数・CPU の速さ・ルール設定（【オプション】の項目）を選んで「ゲーム開始」。
 - 設定は URL でも指定できる（例：`/?cpus=4&festaMax=4&passDraw=none&kiri=any&abilities=kiri,revolution&specialInHand=1&lives=3&speed=fast&seed=42&autostart=1`）。`seed` を付けると配札が毎回同じになる。`autostart=1` で開始画面をとばす。
+- `kiri` は8切りの条件：`single`（既定・場が1枚出しならどのカードにも）／`single-under-8`（旧・★49以下の1枚だけ）／`any`（旧・どの型の場にも）。
 - カード一覧（デザイン確認）：`/?gallery=1`
 
 ## 構成
@@ -25,13 +26,14 @@ gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsco
   - `game/engine.ts` … `createGame` / `applyAction` / `startNextRound` と、出せるかどうかの判定（`playOptions` / `canFesta` / `abilityAvailability` など）
   - `game/cpu.ts` … CPU の思考（v3bsim.js と同じ考え方）
   - `game/view.ts` … 1人から見える情報 `toPlayerView`（オンライン対戦にするときはこれを各自へ送る）
+- 捨て札の山は一番上だけが見える：`toPlayerView` は一番上と枚数だけを渡し、CPU は一番上と自分が置いたカード（`PlayerState.ownDiscards`）だけで判断する。
 - `src/client/` … 画面（`app.ts` が進行役、`ui/gameView.ts` が描画、`ui/cardArt.ts` がカードの SVG）
 - `tests/` … Vitest
 
 ## テスト
 
 ```bash
-npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い160回
+npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い200回＋8切り・オーバーフェスタの使用確認45回
 npm run typecheck
 ```
 

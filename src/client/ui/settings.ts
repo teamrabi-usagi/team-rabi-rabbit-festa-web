@@ -39,7 +39,7 @@ export function settingsFromQuery(query: string): AppSettings {
   const pd = q.get('passDraw');
   if (pd !== null) partial.passDraw = pd;
   const kiri = q.get('kiri');
-  if (kiri !== null) partial.kiriRule = kiri === 'any' ? 'any' : kiri === 'single-under-8' ? 'single-under-8' : kiri;
+  if (kiri !== null) partial.kiriRule = kiri;
   const ab = q.get('abilities');
   if (ab !== null) partial.allowedAbilities = ab === '' || ab === 'none' ? [] : ab.split(',');
   const lives = q.get('lives');

@@ -2,16 +2,17 @@
  * CPUの思考。考え方はシミュレーター（v3bsim.js）と同じ：
  * - 手札を「出す回数が少なく、強い組が残る」ように分ける（ビットDP）。
  * - 場が空なら一番弱い組から出す。場があるときは、出した後の手札の評価が上がる手だけ選ぶ（強いカードは温存されやすい）。
- * - 8切り・革命・ワイルド・ダブルフェスタは、使ったほうが手札の評価が上がるときに使う。
+ * - 8切り・革命・ワイルド・オーバーフェスタは、使ったほうが手札の評価が上がるときに使う。
  * - パス後に引くのは、引いたほうが手札の評価が上がるときだけ（ふつうは引かない）。
- * CPUが見るのは自分の手札と公開情報（捨て札の山・除外されたカード・場）だけ。
+ * CPUが見るのは自分の手札と公開情報（捨て札の山の一番上・除外されたカード・場）と、自分が捨て札の山に置いたカードの記憶だけ。
+ * 捨て札の山の一番上より下は、自分が置いたカード以外は知らない前提で判断する。
  */
 
 import type { Ability, CardId, Rng } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { beats } from '../rules/combos.js';
-import { canFesta, canKiri, doubleFestaCards, festaTarget, handCount, playOptions, type Action } from './engine.js';
+import { canFesta, canKiri, festaTarget, handCount, overFestaOptions, playOptions, type Action } from './engine.js';
 import type { GameState, PlayerState } from './state.js';
 
 /** 手札の中の特殊カード（ワイルドとして扱う）を表す印。 */
@@ -199,7 +200,7 @@ function hv(h: readonly number[], rev: boolean, A: Abilities): number {
 
 function abilitiesOf(state: GameState): Abilities {
   const a: readonly Ability[] = state.options.allowedAbilities;
-  return { W: a.includes('wild'), K: a.includes('kiri'), R: a.includes('revolution'), F: a.includes('doubleFesta') };
+  return { W: a.includes('wild'), K: a.includes('kiri'), R: a.includes('revolution'), F: a.includes('overFesta') };
 }
 
 function tokensOf(p: PlayerState): number[] {
@@ -215,9 +216,22 @@ function without(h: readonly number[], ids: readonly number[]): number[] {
   return c;
 }
 
-/** 見えていないカード（山札の中身の推定に使う）。 */
+/**
+ * 捨て札の山のうち、p が知っているカード（位置→カード）。一番上と、自分が置いたカードだけ。
+ * 自分が置いたカードの位置は、山への出し入れがすべて公開の行動なので数えて分かる。
+ */
+function knownPile(state: GameState, p: PlayerState): Map<number, CardId> {
+  const known = new Map<number, CardId>();
+  const mine = new Set(p.ownDiscards);
+  state.discard.forEach((id, i) => {
+    if (i === state.discard.length - 1 || mine.has(id)) known.set(i, id);
+  });
+  return known;
+}
+
+/** 見えていないカード（山札の中身の推定に使う。捨て札の山の見えない部分も含む）。 */
 function unseenCards(state: GameState, p: PlayerState): CardId[] {
-  const seen = new Set<CardId>([...p.hand, ...state.discard, ...state.removed]);
+  const seen = new Set<CardId>([...p.hand, ...knownPile(state, p).values(), ...state.removed]);
   if (state.field !== null) {
     for (const c of state.field.cards) {
       if (c.id !== null) seen.add(c.id);
@@ -266,11 +280,16 @@ function decideBuild(state: GameState, p: PlayerState, rng: Rng): Action {
   let need = D.length;
   let fromDiscard = 0;
   let deckLeft = state.deck.length;
-  const disc = [...state.discard];
-  while (need > 0 && disc.length > 0) {
-    const top = disc[disc.length - 1] as CardId;
-    if (sc(cur.concat([top])) - sc(cur) >= E || need > deckLeft) {
-      cur = cur.concat([disc.pop() as CardId]);
+  // 捨て札の山は、知っているカード（一番上・自分が置いたカード）だけを見て引くか決める。
+  // 知らないカードは山札と同じく期待値 E で、山札が足りないときだけ引く。
+  const known = knownPile(state, p);
+  let pos = state.discard.length - 1;
+  while (need > 0 && pos >= 0) {
+    const card = known.get(pos);
+    const worth = card !== undefined && sc(cur.concat([card])) - sc(cur) >= E;
+    if (worth || need > deckLeft) {
+      if (card !== undefined) cur = cur.concat([card]);
+      pos--;
       fromDiscard++;
       need--;
     } else {
@@ -344,9 +363,15 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     }
   }
   if (hasSP) {
-    const df = doubleFestaCards(state, p);
-    if (df !== null) {
-      cand.push({ action: { type: 'special', ability: 'doubleFesta', cards: df }, g: hv(without(h, [SP, ...df]), rev, A) - V0 });
+    // オーバーフェスタ：連番・同じ数字それぞれ、足す枚数（先頭から k 枚）ごとに評価する。
+    const of = overFestaOptions(state, p);
+    if (of !== null) {
+      for (const list of [of.run, of.same]) {
+        for (let k = 1; k <= list.length; k++) {
+          const add = list.slice(0, k);
+          cand.push({ action: { type: 'special', ability: 'overFesta', cards: add }, g: hv(without(h, [SP, ...add]), rev, A) - V0 });
+        }
+      }
     }
     if (canKiri(state, p)) {
       cand.push({ action: { type: 'special', ability: 'kiri' }, g: hv(without(h, [SP]), rev, A) - V0 + KIRI_LEAD_BONUS });

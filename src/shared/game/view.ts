@@ -33,8 +33,10 @@ export interface PlayerView {
   readonly players: readonly PublicPlayerView[];
   readonly myHand: readonly CardId[];
   readonly deckCount: number;
-  /** 捨て札の山（表向きなので公開情報）。末尾が一番上。 */
-  readonly discard: readonly CardId[];
+  /** 捨て札の山の一番上（見えるのはこの1枚だけ）。空なら null。 */
+  readonly discardTop: CardId | null;
+  /** 捨て札の山の枚数。 */
+  readonly discardCount: number;
   readonly removedCount: number;
   readonly field: Readonly<FieldState> | null;
   readonly passCount: number;
@@ -72,7 +74,8 @@ export function toPlayerView(state: GameState, viewer: number): PlayerView {
     }),
     myHand: [...(state.players[viewer]?.hand ?? [])],
     deckCount: state.deck.length,
-    discard: [...state.discard],
+    discardTop: state.discard[state.discard.length - 1] ?? null,
+    discardCount: state.discard.length,
     removedCount: state.removed.length,
     field: state.field === null ? null : { ...state.field, cards: [...state.field.cards] },
     passCount: state.passCount,

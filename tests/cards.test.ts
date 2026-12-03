@@ -36,8 +36,8 @@ describe('ルール設定値', () => {
     expect(DEFAULT_RULES.specialInHand).toBe(false);
     expect(DEFAULT_RULES.festaMaxField).toBe(3);
     expect(DEFAULT_RULES.passDraw).toBe('optional');
-    expect(DEFAULT_RULES.kiriRule).toBe('single-under-8');
-    expect([...DEFAULT_RULES.allowedAbilities].sort()).toEqual(['doubleFesta', 'kiri', 'revolution', 'wild']);
+    expect(DEFAULT_RULES.kiriRule).toBe('single');
+    expect([...DEFAULT_RULES.allowedAbilities].sort()).toEqual(['kiri', 'overFesta', 'revolution', 'wild']);
     expect(DEFAULT_RULES.startingLives).toBe(2);
   });
 
