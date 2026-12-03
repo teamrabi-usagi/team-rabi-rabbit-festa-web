@@ -36,6 +36,8 @@ export function settingsFromQuery(query: string): AppSettings {
   if (sih !== null) partial.specialInHand = sih === '1' || sih === 'true';
   const fm = q.get('festaMax');
   if (fm !== null) partial.festaMaxField = Number(fm);
+  const fr = q.get('festaRev');
+  if (fr !== null) partial.festaRevolution = fr;
   const pd = q.get('passDraw');
   if (pd !== null) partial.passDraw = pd;
   const kiri = q.get('kiri');
@@ -64,6 +66,7 @@ export function settingsToQuery(s: AppSettings): string {
   const r = s.rules;
   if (r.specialInHand !== DEFAULT_RULES.specialInHand) q.set('specialInHand', r.specialInHand ? '1' : '0');
   if (r.festaMaxField !== DEFAULT_RULES.festaMaxField) q.set('festaMax', String(r.festaMaxField));
+  if (r.festaRevolution !== DEFAULT_RULES.festaRevolution) q.set('festaRev', r.festaRevolution);
   if (r.passDraw !== DEFAULT_RULES.passDraw) q.set('passDraw', r.passDraw);
   if (r.kiriRule !== DEFAULT_RULES.kiriRule) q.set('kiri', r.kiriRule);
   if (r.allowedAbilities.length !== ALL_ABILITIES.length) q.set('abilities', r.allowedAbilities.length === 0 ? 'none' : r.allowedAbilities.join(','));

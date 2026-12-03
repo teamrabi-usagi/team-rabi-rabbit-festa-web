@@ -20,7 +20,7 @@ export interface Combo {
   readonly strength: number;
   /** 組の一番小さい数字（ワイルド1枚出しは null）。 */
   readonly low: number | null;
-  /** 組の一番大きい数字（ワイルド1枚出しは null）。フェスタで足せるのは top+1。 */
+  /** 組の一番大きい数字（ワイルド1枚出しは null）。 */
   readonly top: number | null;
   /** ワイルドが何の数字の代わりか（ワイルドなし・ワイルド1枚出しは null）。 */
   readonly wildAs: number | null;

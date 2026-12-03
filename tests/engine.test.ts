@@ -3,6 +3,7 @@ import {
   abilityAvailability,
   applyAction,
   canFesta,
+  festaTargets,
   canPass,
   createGame,
   overFestaOptions,
@@ -161,47 +162,171 @@ describe('出す・パス・場の流れ', () => {
 });
 
 describe('フェスタ', () => {
-  it('1枚出しの5に6を足して5-6の階段。強さは変わらず、足した人が最後に出した人', () => {
-    const s = playState([[card(5, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0)] });
-    expect(canFesta(s, 1, card(6, 0))).toBe(true);
+  it('1枚出しの6に5を足して5-6の階段。強さは足した5の★、足した人が最後に出した人', () => {
+    const s = playState([[card(6, 0), card(12, 0)], [card(5, 0), card(7, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(6, 0)] });
+    expect(canFesta(s, 1, card(5, 0))).toBe(true);
+    // 弱くなる側（7）や離れた数字は足せない
+    expect(canFesta(s, 1, card(7, 0))).toBe(false);
     expect(canFesta(s, 1, card(9, 0))).toBe(false);
-    act(s, 1, { type: 'festa', card: card(6, 0) });
+    act(s, 1, { type: 'festa', card: card(5, 0) });
     expect(s.field).toMatchObject({ kind: 'stairs', size: 2, low: 5, top: 6, strength: cardStar(card(5, 0)), owner: 1 });
+    expect(s.field!.cards.map((c) => c.id)).toEqual([card(5, 0), card(6, 0)]);
+    expect(s.log.at(-1)!.text).toContain('5〜6の階段');
     act(s, 2, { type: 'pass' });
     act(s, 0, { type: 'pass' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(1);
   });
 
-  it('5-6に7を足して5-6-7。3枚の場には足せない（festaMaxField=3）', () => {
-    const s = playState([[card(5, 0), card(6, 0), card(12, 0)], [card(7, 0), card(9, 0)], [card(8, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0), card(6, 0)] });
-    act(s, 1, { type: 'festa', card: card(7, 0) });
-    expect(s.field).toMatchObject({ size: 3, top: 7 });
-    expect(canFesta(s, 2, card(8, 0))).toBe(false);
+  it('4-5 に 3 を足して 3-4-5（6 は足せない）。3枚の場には足せない（festaMaxField=3）', () => {
+    const s = playState([[card(4, 0), card(5, 0), card(12, 0)], [card(3, 0), card(6, 0), card(9, 0)], [card(2, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(4, 0), card(5, 0)] });
+    expect(festaTargets(s)).toEqual([3]);
+    expect(canFesta(s, 1, card(6, 0))).toBe(false);
+    act(s, 1, { type: 'festa', card: card(3, 0) });
+    expect(s.field).toMatchObject({ size: 3, low: 3, top: 5, strength: cardStar(card(3, 0)) });
+    expect(canFesta(s, 2, card(2, 0))).toBe(false);
+  });
+
+  it('0 より下には足せない', () => {
+    const s = playState([[card(0), card(12, 0)], [card(1), card(9, 0)], [card(10, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(0)] });
+    expect(festaTargets(s)).toEqual([0]);
+    expect(canFesta(s, 1, card(1))).toBe(false);
   });
 
   it('festaMaxField=4 なら3枚の場にも足せる', () => {
-    const s = playState([[card(5, 0), card(6, 0), card(7, 0), card(12, 0)], [card(8, 0), card(9, 0)], [card(10, 0), card(11, 0)]], { rules: { festaMaxField: 4 } });
+    const s = playState([[card(5, 0), card(6, 0), card(7, 0), card(12, 0)], [card(4, 0), card(9, 0)], [card(10, 0), card(11, 0)]], { rules: { festaMaxField: 4 } });
     act(s, 0, { type: 'play', cards: [card(5, 0), card(6, 0), card(7, 0)] });
-    expect(canFesta(s, 1, card(8, 0))).toBe(true);
+    expect(canFesta(s, 1, card(4, 0))).toBe(true);
   });
 
   it('手札が1枚のときはフェスタできない（フェスタで上がれない）', () => {
-    const s = playState([[card(5, 0), card(12, 0)], [card(6, 0)], [card(10, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0)] });
-    expect(canFesta(s, 1, card(6, 0))).toBe(false);
+    const s = playState([[card(6, 0), card(12, 0)], [card(5, 0)], [card(10, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(6, 0)] });
+    expect(canFesta(s, 1, card(5, 0))).toBe(false);
   });
 
-  it('同じ数字の場、ワイルド1枚の場には足せない', () => {
-    const s = playState([[card(5, 0), card(5, 1), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0), card(5, 1)] });
+  it('同じ数字の場に連番は足せない。ワイルド1枚の場には足せない', () => {
+    const s = playState([[card(5, 1), card(5, 2), card(12, 0)], [card(4, 0), card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(5, 1), card(5, 2)] });
+    expect(festaTargets(s)).toEqual([5]);
+    expect(canFesta(s, 1, card(4, 0))).toBe(false);
     expect(canFesta(s, 1, card(6, 0))).toBe(false);
 
     const w = playState([[card(4, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]], { turn: 1, field: WILD_SINGLE_FIELD });
     expect(w.field?.low).toBeNull();
     for (const id of [card(6, 0), card(9, 0)]) expect(canFesta(w, 1, id)).toBe(false);
+  });
+
+  it('ワイルドを含む階段の場にも、一番下の数字の次に小さい数字を足せる', () => {
+    const t = playState([[card(6, 0), card(12, 0)], [card(4, 0), card(8, 0), card(2, 0)], [card(10, 0), card(11, 0)]]);
+    act(t, 0, { type: 'play', cards: [card(6, 0)], wild: true, kind: 'stairs', wildAs: 5 });
+    expect(t.field).toMatchObject({ low: 5, top: 6 });
+    expect(festaTargets(t)).toEqual([4]);
+    act(t, 1, { type: 'festa', card: card(4, 0) });
+    expect(t.field).toMatchObject({ size: 3, low: 4, top: 6, strength: cardStar(card(4, 0)) });
+  });
+});
+
+describe('フェスタ（同じ数字を足す）', () => {
+  it('ペアの場（10,10）に、★が場より高い10を足して10が3枚。強さは足したカードを含めた★の最大、足した人が場を取る', () => {
+    const s = playState([[card(10, 1), card(10, 2), card(12, 0)], [card(10, 0), card(10, 3), card(11, 0), card(9, 0)], [card(3, 0), card(4, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(10, 1), card(10, 2)] });
+    expect(festaTargets(s)).toEqual([10]);
+    expect(canFesta(s, 1, card(10, 0))).toBe(true);
+    // 場の強さ（★の最大）より弱い10は足せない（場が強くならない）
+    expect(canFesta(s, 1, card(10, 3))).toBe(false);
+    expect(applyAction(s, 1, { type: 'festa', card: card(10, 3) }).ok).toBe(false);
+    expect(canFesta(s, 1, card(9, 0))).toBe(false);
+    expect(canFesta(s, 1, card(11, 0))).toBe(false);
+    act(s, 1, { type: 'festa', card: card(10, 0) });
+    expect(s.field).toMatchObject({ kind: 'same', size: 3, low: 10, top: 10, strength: cardStar(card(10, 0)), owner: 1 });
+    expect(s.field!.cards).toHaveLength(3);
+    expect(s.log.at(-1)!.text).toContain('10の3枚');
+    // 次の人は同じ数字3枚で上回る（1枚では出せない）
+    expect(playOptions(s, 2, [card(3, 0)], false)).toHaveLength(0);
+    act(s, 2, { type: 'pass' });
+    act(s, 0, { type: 'pass' });
+    expect(s.field).toBeNull();
+    expect(s.turn).toBe(1);
+  });
+
+  it('革命中は逆向き：ペアの場に★が場の最大より低い同じ数字を足せる（オーナーの場面：10のペア★32に10★27）。強さ（★の最大）は変わらない', () => {
+    const pair = [card(10, 1), card(10, 2)];
+    const add = card(10, 6);
+    expect([cardStar(card(10, 1)), cardStar(add)]).toEqual([32, 27]);
+    const s = playState([[...pair, card(12, 0)], [add, card(10, 0), card(11, 0), card(9, 0)], [card(3, 0), card(4, 0)]], { revolution: true });
+    act(s, 0, { type: 'play', cards: pair });
+    expect(canFesta(s, 1, add)).toBe(true);
+    // 革命中は、★が場より高い10は足せない
+    expect(canFesta(s, 1, card(10, 0))).toBe(false);
+    act(s, 1, { type: 'festa', card: add });
+    expect(s.field).toMatchObject({ kind: 'same', size: 3, low: 10, strength: 32, owner: 1 });
+    expect(s.revolution).toBe(true);
+  });
+
+  it('革命中は逆向き：階段は数字の大きい側に足す（4-5 に 6。3 は足せない）', () => {
+    const s = playState([[card(4, 0), card(5, 0), card(12, 0)], [card(3, 0), card(6, 0), card(9, 0)], [card(2, 0), card(11, 0)]], { revolution: true });
+    act(s, 0, { type: 'play', cards: [card(4, 0), card(5, 0)] });
+    expect(festaTargets(s)).toEqual([6]);
+    expect(canFesta(s, 1, card(3, 0))).toBe(false);
+    act(s, 1, { type: 'festa', card: card(6, 0) });
+    expect(s.field).toMatchObject({ kind: 'stairs', size: 3, low: 4, top: 6, strength: cardStar(card(4, 0)) });
+  });
+
+  it("festaRevolution='normal' なら革命中もふだんと同じ向き", () => {
+    const s = playState([[card(4, 0), card(5, 0), card(12, 0)], [card(3, 0), card(6, 0), card(9, 0)], [card(2, 0), card(11, 0)]], {
+      revolution: true,
+      rules: { festaRevolution: 'normal' },
+    });
+    act(s, 0, { type: 'play', cards: [card(4, 0), card(5, 0)] });
+    expect(festaTargets(s)).toEqual([3]);
+    expect(canFesta(s, 1, card(6, 0))).toBe(false);
+    expect(canFesta(s, 1, card(3, 0))).toBe(true);
+  });
+
+  it('同じ数字3枚の場には通常のフェスタはできない（4枚以上はオーバーフェスタ）。手札1枚でもできない', () => {
+    const s = playState([[card(10, 1), card(10, 2), card(10, 3), card(12, 0)], [card(10, 0), card(9, 0)], [card(3, 0), card(4, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(10, 1), card(10, 2), card(10, 3)] });
+    expect(festaTargets(s)).toEqual([]);
+    expect(canFesta(s, 1, card(10, 0))).toBe(false);
+    expect(applyAction(s, 1, { type: 'festa', card: card(10, 0) }).ok).toBe(false);
+    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [], same: [card(10, 0)], runUp: false });
+
+    const one = playState([[card(10, 1), card(10, 2), card(12, 0)], [card(10, 0)], [card(3, 0), card(4, 0)]]);
+    act(one, 0, { type: 'play', cards: [card(10, 1), card(10, 2)] });
+    expect(canFesta(one, 1, card(10, 0))).toBe(false);
+  });
+
+  it('festaMaxField=4 なら同じ数字3枚の場にも足せる', () => {
+    const s = playState([[card(10, 1), card(10, 2), card(10, 3), card(12, 0)], [card(10, 0), card(9, 0)], [card(3, 0), card(4, 0)]], { rules: { festaMaxField: 4 } });
+    act(s, 0, { type: 'play', cards: [card(10, 1), card(10, 2), card(10, 3)] });
+    act(s, 1, { type: 'festa', card: card(10, 0) });
+    expect(s.field).toMatchObject({ kind: 'same', size: 4 });
+  });
+
+  it('1枚出しの場には、連番（1小さい数字）か、より強い同じ数字かを選んで足せる', () => {
+    const hands = () => [[card(5, 1), card(12, 0)], [card(5, 0), card(5, 2), card(4, 0), card(6, 0), card(9, 0)], [card(3, 0), card(3, 1), card(10, 0)]];
+    const s = playState(hands());
+    act(s, 0, { type: 'play', cards: [card(5, 1)] });
+    expect(festaTargets(s)).toEqual([4, 5]);
+    expect(canFesta(s, 1, card(4, 0))).toBe(true);
+    expect(canFesta(s, 1, card(5, 0))).toBe(true);
+    expect(canFesta(s, 1, card(5, 2))).toBe(false);
+    expect(canFesta(s, 1, card(6, 0))).toBe(false);
+    act(s, 1, { type: 'festa', card: card(5, 0) });
+    expect(s.field).toMatchObject({ kind: 'same', size: 2, low: 5, top: 5, strength: cardStar(card(5, 0)), owner: 1 });
+    expect(abilityAvailability(s, 2).kiri).toBe(false);
+    expect(playOptions(s, 2, [card(3, 0), card(3, 1)], false)).toHaveLength(1);
+    // 同じ数字2枚になった場に、さらに同じ数字を足して3枚にできる
+    expect(festaTargets(s)).toEqual([5]);
+
+    const t = playState(hands());
+    act(t, 0, { type: 'play', cards: [card(5, 1)] });
+    act(t, 1, { type: 'festa', card: card(4, 0) });
+    expect(t.field).toMatchObject({ kind: 'stairs', size: 2, low: 4, top: 5, strength: cardStar(card(4, 0)) });
   });
 });
 
@@ -235,9 +360,9 @@ describe('特殊カード', () => {
     act(u, 0, { type: 'play', cards: [card(5, 0), card(5, 1)] });
     expect(abilityAvailability(u, 1).kiri).toBe(false);
 
-    const f = playState([[card(5, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 1), card(11, 0)]]);
+    const f = playState([[card(5, 0), card(12, 0)], [card(4, 0), card(9, 0)], [card(10, 1), card(11, 0)]]);
     act(f, 0, { type: 'play', cards: [card(5, 0)] });
-    act(f, 1, { type: 'festa', card: card(6, 0) });
+    act(f, 1, { type: 'festa', card: card(4, 0) });
     expect(abilityAvailability(f, 2).kiri).toBe(false);
 
     const e = playState([[card(5, 0), card(12, 0)], [card(6, 0)], [card(7, 0)]]);
@@ -341,23 +466,23 @@ describe('特殊カード', () => {
 });
 
 describe('オーバーフェスタ（特殊カード）', () => {
-  it('場の一番上の次の数字から連番を何枚でも足せる。場は3枚を超え、強さは変わらず、足した人が場を取る', () => {
-    const s = playState([[card(5, 0), card(12, 0)], [card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(2, 0)], [card(10, 0), card(11, 0), card(1)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0)] });
+  it('強い側（数字の小さい側）に連番を何枚でも足せる。場は3枚を超え、強さは足したカードを含めた★の最大、足した人が場を取る', () => {
+    const s = playState([[card(9, 0), card(12, 0)], [card(8, 0), card(7, 0), card(6, 0), card(5, 0), card(11, 1)], [card(4, 0), card(3, 0), card(12, 1)]]);
+    act(s, 0, { type: 'play', cards: [card(9, 0)] });
     expect(abilityAvailability(s, 1).overFesta).toBe(true);
     act(s, 1, { type: 'special', ability: 'overFesta' });
     expect(s.field).toMatchObject({ kind: 'stairs', size: 5, low: 5, top: 9, strength: cardStar(card(5, 0)), owner: 1 });
     expect(s.field!.cards.map((c) => c.id)).toEqual([card(5, 0), card(6, 0), card(7, 0), card(8, 0), card(9, 0)]);
-    expect(s.players[1]!.hand).toEqual([card(2, 0)]);
+    expect(s.players[1]!.hand).toEqual([card(11, 1)]);
     expect(s.players[1]!.special).toBe('used');
     expect(s.log.at(-1)!.text).toContain('オーバーフェスタ');
     // 5枚の場は出して上回れず、通常のフェスタもできない
     expect(s.turn).toBe(2);
-    expect(canFesta(s, 2, card(10, 0))).toBe(false);
-    expect(playOptions(s, 2, [card(10, 0), card(11, 0)], false)).toHaveLength(0);
+    expect(canFesta(s, 2, card(4, 0))).toBe(false);
+    expect(playOptions(s, 2, [card(3, 0), card(4, 0)], false)).toHaveLength(0);
     // 別の人がさらにオーバーフェスタで足せる（7枚にもなる）
-    act(s, 2, { type: 'special', ability: 'overFesta', cards: [card(10, 0), card(11, 0)] });
-    expect(s.field).toMatchObject({ size: 7, low: 5, top: 11, owner: 2 });
+    act(s, 2, { type: 'special', ability: 'overFesta', cards: [card(4, 0), card(3, 0)] });
+    expect(s.field).toMatchObject({ size: 7, low: 3, top: 9, strength: cardStar(card(3, 0)), owner: 2 });
     // 全員パスで流れ、最後に足した人から
     act(s, 0, { type: 'pass' });
     act(s, 1, { type: 'pass' });
@@ -365,66 +490,82 @@ describe('オーバーフェスタ（特殊カード）', () => {
     expect(s.turn).toBe(2);
   });
 
-  it('足す枚数を選べる（先頭から連番）。連番でない・空・重複・手札にないカードは不可', () => {
-    const s = playState([[card(5, 0), card(12, 0)], [card(6, 0), card(7, 0), card(8, 0), card(2, 0)], [card(10, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0)] });
-    for (const cards of [[], [card(7, 0)], [card(6, 0), card(8, 0)], [card(6, 0), card(6, 0)], [card(6, 0), card(7, 1)]]) {
+  it('足す枚数を選べる（足す順に連番）。連番でない・空・重複・手札にないカード・順番違いは不可', () => {
+    const s = playState([[card(9, 0), card(12, 0)], [card(8, 0), card(7, 0), card(6, 0), card(11, 1)], [card(10, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(9, 0)] });
+    for (const cards of [[], [card(7, 0)], [card(8, 0), card(6, 0)], [card(8, 0), card(8, 0)], [card(8, 0), card(7, 1)], [card(7, 0), card(8, 0)]]) {
       expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards }).ok).toBe(false);
     }
-    act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0), card(7, 0)] });
-    expect(s.field).toMatchObject({ size: 3, low: 5, top: 7 });
-    expect([...s.players[1]!.hand].sort()).toEqual([card(8, 0), card(2, 0)].sort());
+    act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(8, 0), card(7, 0)] });
+    expect(s.field).toMatchObject({ size: 3, low: 7, top: 9 });
+    expect([...s.players[1]!.hand].sort()).toEqual([card(6, 0), card(11, 1)].sort());
   });
 
   it('3枚の階段にも足して4枚以上にできる（festaMaxField に関係しない）', () => {
-    const s = playState([[card(5, 0), card(6, 0), card(7, 0), card(12, 0)], [card(8, 0), card(2, 0)], [card(10, 0), card(11, 0)]]);
+    const s = playState([[card(5, 0), card(6, 0), card(7, 0), card(12, 0)], [card(4, 0), card(11, 1)], [card(10, 0), card(11, 0)]]);
     act(s, 0, { type: 'play', cards: [card(5, 0), card(6, 0), card(7, 0)] });
-    expect(canFesta(s, 1, card(8, 0))).toBe(false);
+    expect(canFesta(s, 1, card(4, 0))).toBe(false);
     act(s, 1, { type: 'special', ability: 'overFesta' });
-    expect(s.field).toMatchObject({ kind: 'stairs', size: 4, low: 5, top: 8, strength: cardStar(card(5, 0)) });
+    expect(s.field).toMatchObject({ kind: 'stairs', size: 4, low: 4, top: 7, strength: cardStar(card(4, 0)) });
     // 2枚では4枚の場を上回れない
     expect(playOptions(s, 2, [card(10, 0), card(11, 0)], false)).toHaveLength(0);
   });
 
-  it('ワイルドを含む階段の場にも足せる（場の一番上の次の数字から）', () => {
-    const s = playState([[card(5, 0), card(7, 1), card(12, 0)], [card(8, 0), card(9, 0), card(2, 0)], [card(10, 0), card(11, 0)]]);
+  it('ワイルドを含む階段の場にも足せる（場の一番下の数字の次に小さい数字から）', () => {
+    const s = playState([[card(5, 0), card(7, 1), card(12, 0)], [card(4, 0), card(3, 0), card(11, 1)], [card(10, 0), card(11, 0)]]);
     act(s, 0, { type: 'play', cards: [card(5, 0), card(7, 1)], wild: true, kind: 'stairs', wildAs: 6 });
     act(s, 1, { type: 'special', ability: 'overFesta' });
-    expect(s.field).toMatchObject({ size: 5, low: 5, top: 9 });
+    expect(s.field).toMatchObject({ size: 5, low: 3, top: 7, strength: cardStar(card(3, 0)) });
   });
 
-  it('数字が高くなる方向にしか足せない（3-4-5 に 6〜10 を足して 3〜10 の8枚。2 や 1 は足せない）', () => {
+  it('場を強くする向きにしか足せない（3-4-5 に 2・1 を足して 1〜5 の5枚。6 以上は足せない。0 の下には足せない）', () => {
     const s = playState([
       [card(3, 0), card(4, 0), card(5, 0), card(12, 0)],
-      [card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(10, 0), card(2, 0), card(1)],
+      [card(2, 0), card(1), card(6, 0), card(7, 0), card(8, 0), card(11, 2)],
       [card(11, 0), card(12, 1)],
     ]);
     act(s, 0, { type: 'play', cards: [card(3, 0), card(4, 0), card(5, 0)] });
-    expect(overFestaOptions(s, s.players[1]!)!.run).toEqual([card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(10, 0)]);
-    // 下の数字（2、1-2）は足せない
+    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [card(2, 0), card(1)], same: [], runUp: false });
+    // 上の数字（6、6-7-8）は足せない
+    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0)] }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0), card(7, 0), card(8, 0)] }).ok).toBe(false);
+    act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(2, 0), card(1)] });
+    expect(s.field).toMatchObject({ kind: 'stairs', size: 5, low: 1, top: 5, strength: cardStar(card(1)) });
+    expect(s.field!.cards.map((c) => c.id)).toEqual([card(1), card(2, 0), card(3, 0), card(4, 0), card(5, 0)]);
+
+    const z = playState([[card(0), card(1), card(12, 0)], [card(2, 0), card(11, 1)], [card(11, 0), card(12, 1)]]);
+    act(z, 0, { type: 'play', cards: [card(0), card(1)] });
+    expect(abilityAvailability(z, 1).overFesta).toBe(false);
+  });
+
+  it('革命中は逆向き：数字の大きい側に連番を足す。強さ（★の最大）は変わらない', () => {
+    const s = playState([[card(3, 0), card(4, 0), card(5, 0), card(12, 0)], [card(2, 0), card(6, 0), card(7, 0), card(11, 2)], [card(11, 0), card(12, 1)]], { revolution: true });
+    act(s, 0, { type: 'play', cards: [card(3, 0), card(4, 0), card(5, 0)] });
+    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [card(6, 0), card(7, 0)], same: [], runUp: true });
     expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(2, 0)] }).ok).toBe(false);
-    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(1), card(2, 0)] }).ok).toBe(false);
-    act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(10, 0)] });
-    expect(s.field).toMatchObject({ kind: 'stairs', size: 8, low: 3, top: 10, strength: cardStar(card(3, 0)) });
+    act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0), card(7, 0)] });
+    expect(s.field).toMatchObject({ kind: 'stairs', size: 5, low: 3, top: 7, strength: cardStar(card(3, 0)) });
   });
 
   it('オーバーフェスタで上がってよい', () => {
-    const s = playState([[card(5, 0), card(12, 0)], [card(6, 0), card(7, 0)], [card(11, 0), card(12, 1)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0)] });
+    const s = playState([[card(7, 0), card(12, 0)], [card(6, 0), card(5, 0)], [card(11, 0), card(12, 1)]]);
+    act(s, 0, { type: 'play', cards: [card(7, 0)] });
     act(s, 1, { type: 'special', ability: 'overFesta' });
     expect(s.players[1]!.out).toBe(true);
     expect(s.field).toMatchObject({ size: 3, owner: 1 });
   });
 
-  it('同じ数字の場には同じ数字を何枚でも足せる（12×3 に 12×3 を足して 12 が6枚の場）。強さは足したカードを含めた★の最大', () => {
+  it('同じ数字の場には、場より強い同じ数字を何枚でも足せる（12×3 に 12×3 を足して 12 が6枚の場）。強さは足したカードを含めた★の最大', () => {
     const s = playState([
       [card(12, 3), card(12, 4), card(12, 5), card(0)],
-      [card(12, 0), card(12, 1), card(12, 2), card(2, 0)],
+      [card(12, 0), card(12, 1), card(12, 2), card(12, 6), card(2, 0)],
       [card(1), card(3, 0), card(3, 1), card(3, 2)],
     ]);
     act(s, 0, { type: 'play', cards: [card(12, 3), card(12, 4), card(12, 5)] });
     expect(s.field).toMatchObject({ kind: 'same', size: 3, strength: cardStar(card(12, 3)) });
-    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [], same: [card(12, 0), card(12, 1), card(12, 2)] });
+    // ★が場より低い 12（card(12, 6)）は足せない
+    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [], same: [card(12, 0), card(12, 1), card(12, 2)], runUp: false });
+    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(12, 0), card(12, 6)] }).ok).toBe(false);
     act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(12, 0), card(12, 1), card(12, 2)] });
     expect(s.field).toMatchObject({ kind: 'same', size: 6, low: 12, top: 12, strength: cardStar(card(12, 0)), owner: 1 });
     expect(s.field!.cards).toHaveLength(6);
@@ -435,11 +576,11 @@ describe('オーバーフェスタ（特殊カード）', () => {
   });
 
   it('1枚出しの場には、同じ数字を足して同じ数字の組にもできる。次の人は同じ枚数の同じ数字で上回る', () => {
-    const s = playState([[card(5, 1), card(12, 0)], [card(5, 0), card(6, 0), card(9, 0)], [card(3, 0), card(3, 1), card(10, 0)]]);
+    const s = playState([[card(5, 1), card(12, 0)], [card(5, 0), card(4, 0), card(9, 0)], [card(3, 0), card(3, 1), card(10, 0)]]);
     act(s, 0, { type: 'play', cards: [card(5, 1)] });
-    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [card(6, 0)], same: [card(5, 0)] });
+    expect(overFestaOptions(s, s.players[1]!)).toEqual({ run: [card(4, 0)], same: [card(5, 0)], runUp: false });
     // 連番と同じ数字を混ぜては足せない
-    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(5, 0), card(6, 0)] }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(5, 0), card(4, 0)] }).ok).toBe(false);
     act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(5, 0)] });
     expect(s.field).toMatchObject({ kind: 'same', size: 2, low: 5, top: 5, strength: cardStar(card(5, 0)) });
     expect(abilityAvailability(s, 2).kiri).toBe(false);
@@ -448,20 +589,20 @@ describe('オーバーフェスタ（特殊カード）', () => {
   });
 
   it('同じ数字の場に連番は足せず、階段の場に同じ数字は足せない', () => {
-    const p = playState([[card(5, 0), card(5, 1), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
-    act(p, 0, { type: 'play', cards: [card(5, 0), card(5, 1)] });
+    const p = playState([[card(5, 1), card(5, 2), card(12, 0)], [card(4, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
+    act(p, 0, { type: 'play', cards: [card(5, 1), card(5, 2)] });
     expect(abilityAvailability(p, 1).overFesta).toBe(false);
-    expect(applyAction(p, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0)] }).ok).toBe(false);
+    expect(applyAction(p, 1, { type: 'special', ability: 'overFesta', cards: [card(4, 0)] }).ok).toBe(false);
 
-    const t = playState([[card(5, 0), card(6, 0), card(12, 0)], [card(5, 1), card(9, 0)], [card(10, 0), card(11, 0)]]);
-    act(t, 0, { type: 'play', cards: [card(5, 0), card(6, 0)] });
+    const t = playState([[card(5, 1), card(6, 0), card(12, 0)], [card(5, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
+    act(t, 0, { type: 'play', cards: [card(5, 1), card(6, 0)] });
     expect(abilityAvailability(t, 1).overFesta).toBe(false);
-    expect(applyAction(t, 1, { type: 'special', ability: 'overFesta', cards: [card(5, 1)] }).ok).toBe(false);
+    expect(applyAction(t, 1, { type: 'special', ability: 'overFesta', cards: [card(5, 0)] }).ok).toBe(false);
   });
 
   it('同じ数字のオーバーフェスタで上がってよい', () => {
-    const s = playState([[card(7, 1), card(7, 2), card(12, 0)], [card(7, 0), card(7, 3)], [card(11, 0), card(12, 1)]]);
-    act(s, 0, { type: 'play', cards: [card(7, 1), card(7, 2)] });
+    const s = playState([[card(7, 2), card(7, 3), card(12, 0)], [card(7, 0), card(7, 1)], [card(11, 0), card(12, 1)]]);
+    act(s, 0, { type: 'play', cards: [card(7, 2), card(7, 3)] });
     act(s, 1, { type: 'special', ability: 'overFesta' });
     expect(s.players[1]!.out).toBe(true);
     expect(s.field).toMatchObject({ kind: 'same', size: 4, strength: cardStar(card(7, 0)) });
@@ -475,7 +616,7 @@ describe('オーバーフェスタ（特殊カード）', () => {
     const e = playState([[card(5, 0), card(6, 0)], [card(7, 0)], [card(8, 0)]]);
     expect(abilityAvailability(e, 0).overFesta).toBe(false);
 
-    const n = playState([[card(5, 0), card(12, 0)], [card(7, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
+    const n = playState([[card(5, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
     act(n, 0, { type: 'play', cards: [card(5, 0)] });
     expect(abilityAvailability(n, 1).overFesta).toBe(false);
   });

@@ -12,7 +12,7 @@ import type { Ability, CardId, Rng } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
-import { canFesta, canKiri, festaTarget, handCount, overFestaOptions, playOptions, type Action } from './engine.js';
+import { canFesta, canKiri, handCount, overFestaOptions, playOptions, type Action } from './engine.js';
 import type { GameState, PlayerState } from './state.js';
 
 /** 手札の中の特殊カード（ワイルドとして扱う）を表す印。 */
@@ -421,10 +421,9 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     }
   }
   // フェスタ
-  const target = festaTarget(state);
-  if (target !== null) {
-    const card = nat.filter((id) => cardNumber(id) === target).sort((a, b) => cardStar(a) - cardStar(b))[0];
-    if (card !== undefined && canFesta(state, p.index, card)) {
+  // フェスタ：足せるカード（連番・同じ数字。場を強くする向きだけ）をそれぞれ評価する
+  for (const card of nat) {
+    if (canFesta(state, p.index, card)) {
       cand.push({ action: { type: 'festa', card }, g: hv(without(h, [card]), rev, A) - V0 });
     }
   }

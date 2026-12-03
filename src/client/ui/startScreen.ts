@@ -34,6 +34,8 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
         <label><input type="checkbox" name="specialInHand" ${r.specialInHand ? 'checked' : ''}> 特殊カードを手札に数える（出し切らないと上がれない）<span class="muted">既定：数えない</span></label>
         <label>フェスタで足せる場の最大枚数
           <select name="festaMax"><option value="3" ${r.festaMaxField === 3 ? 'selected' : ''}>3枚（既定）</option><option value="4" ${r.festaMaxField === 4 ? 'selected' : ''}>4枚（3枚の場にも足せる）</option></select></label>
+        <label>革命中のフェスタの向き
+          <select name="festaRev"><option value="reverse" ${r.festaRevolution === 'reverse' ? 'selected' : ''}>逆にする（階段は数字の大きい側・同じ数字は★の低いカード。既定）</option><option value="normal" ${r.festaRevolution === 'normal' ? 'selected' : ''}>ふだんと同じ（数字の小さい側・★の高いカード）</option></select></label>
         <label>パスしたとき
           <select name="passDraw">
             <option value="optional" ${r.passDraw === 'optional' ? 'selected' : ''}>山札か捨て札から任意で1枚引ける（既定）</option>
@@ -63,6 +65,7 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
     const rules = normalizeRules({
       specialInHand: fd.get('specialInHand') === 'on',
       festaMaxField: Number(fd.get('festaMax')),
+      festaRevolution: fd.get('festaRev'),
       passDraw: fd.get('passDraw'),
       kiriRule: fd.get('kiri'),
       allowedAbilities: abilities,

@@ -48,6 +48,23 @@ describe('CPUが8切り・オーバーフェスタを実際に使う', () => {
   }, 60_000);
 });
 
+describe('CPUが同じ数字の場へのフェスタを使う', () => {
+  it('3〜5人の既定ルールで、通常のフェスタでペアの場に同じ数字を足す', () => {
+    let same = 0;
+    let pair = 0;
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= 30; seed++) {
+        const { stats } = runCpuGame(n, seed * 31 + n);
+        same += stats.festaSame;
+        pair += stats.festaPair;
+      }
+    }
+    expect(pair).toBeGreaterThan(0);
+    expect(same).toBeGreaterThanOrEqual(pair);
+    console.log(`同じ数字を足すフェスタ${same}回（うちペアの場に${pair}回）（90ゲーム）`);
+  }, 60_000);
+});
+
 describe('CPUが4枚以上になった場に同じ枚数の組を出す', () => {
   it('3〜5人の既定ルールで、オーバーフェスタで4枚以上になった場を同じ枚数の組で上回ることがある', () => {
     let bigPlays = 0;

@@ -9,7 +9,7 @@ import { cardNumber, cardStar, KIRI_STAR_LIMIT } from '../../shared/rules/cards.
 import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
 import type { AbilityAvailability, OverFestaOptions } from '../../shared/game/engine.js';
-import type { LogEntry } from '../../shared/game/state.js';
+import type { FieldState, LogEntry } from '../../shared/game/state.js';
 import { cardBackSvg, cardFaceSvg, specialCardSvg, wildFaceSvg } from './cardArt.js';
 import type { Speed } from './settings.js';
 
@@ -32,7 +32,10 @@ export interface Controls {
   readonly buildValid: boolean;
   readonly playChoices: readonly Combo[];
   readonly canFesta: boolean;
-  readonly festaTarget: number | null;
+  /** 選んだカードでフェスタしたときの場の型（フェスタできないなら null）。 */
+  readonly festaSelKind: 'stairs' | 'same' | null;
+  /** フェスタで足せる手札。 */
+  readonly festaCards: readonly CardId[];
   readonly abilities: AbilityAvailability;
   /** オーバーフェスタで足せるカード（連番・同じ数字それぞれ先頭から n 枚を選ぶ）。使えなければ null。 */
   readonly overFesta: OverFestaOptions | null;
@@ -141,7 +144,7 @@ function handView(v: PlayerView, ui: UiState, c: Controls): string {
   const cards = sorted
     .map((id) => {
       const order = ui.selected.indexOf(id);
-      const festaHint = c.myTurn && c.festaTarget !== null && cardNumber(id) === c.festaTarget && v.phase === 'play';
+      const festaHint = c.myTurn && c.festaCards.includes(id) && v.phase === 'play';
       return `<button class="card in-hand ${sel.has(id) ? 'selected' : ''} ${festaHint ? 'festa-hint' : ''}" data-act="card" data-id="${id}" title="${cardNumber(id)}（★${cardStar(id)}）">
         ${cardFaceSvg(id)}${v.phase === 'build' && order >= 0 ? `<span class="sel-order">${order + 1}</span>` : ''}
       </button>`;
@@ -182,6 +185,23 @@ function buildControls(v: PlayerView, ui: UiState, c: Controls): string {
     </div>`;
 }
 
+/** フェスタで t を足したときの説明（例：「4を足して4〜5の階段」「10を足して10が3枚」）。 */
+function festaTargetText(f: Readonly<FieldState>, t: number): string {
+  if (f.kind !== 'stairs' && t === f.low) return `${t}を足して${t}が${f.size + 1}枚`;
+  return f.low !== null && t < f.low ? `${t}を足して${t}〜${f.top}の階段` : `${t}を足して${f.low}〜${t}の階段`;
+}
+
+function festaButtonText(v: PlayerView, ui: UiState, c: Controls): string {
+  const f = v.field;
+  if (f === null) return '';
+  const sel = ui.selected[0];
+  if (c.festaSelKind !== null && sel !== undefined) {
+    return `（${c.festaSelKind === 'stairs' ? '連番' : '同じ数字'}：${festaTargetText(f, cardNumber(sel))}）`;
+  }
+  const nums = [...new Set(c.festaCards.map(cardNumber))];
+  return nums.length > 0 ? `（${nums.join('か')}を足せる）` : '';
+}
+
 function playControls(v: PlayerView, ui: UiState, c: Controls): string {
   if (!c.myTurn) {
     const p = v.players[v.turn];
@@ -202,14 +222,15 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
   } else {
     need = `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数（${f.size}枚）の組なら出せます。`;
     if (!c.anyPlay) need += ' 出せる組がありません。';
-    if (c.festaTarget !== null) need += ` フェスタ：${c.festaTarget}を足せます（光っているカード）。`;
+    const festaNums = [...new Set(c.festaCards.map(cardNumber))];
+    if (festaNums.length > 0) need += ` フェスタ：${festaNums.map((t) => festaTargetText(f, t)).join('か、')}にできます（光っているカードを選ぶ）。`;
     if (v.continuing) need = '革命を使いました。続けて出すか、パスしてください。 ' + need;
   }
   return `
     <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（ワイルドは一番上の数字の代わりにはなれません）。 ' : ''}${need}</div>
     <div class="action-row">
       ${playButtons}
-      <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${c.festaTarget !== null ? `（${c.festaTarget}を足す）` : ''}</button>
+      <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${festaButtonText(v, ui, c)}</button>
       <button class="special-btn" data-act="special-open" ${c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.overFesta ? '' : 'disabled'} data-testid="special-btn">特殊カード</button>
       ${ui.wildMode ? '<button data-act="wild-cancel">ワイルドをやめる</button>' : ''}
       <button class="pass-btn" data-act="pass-open" ${c.canPass ? '' : 'disabled'} data-testid="pass-btn">パス</button>
@@ -229,7 +250,9 @@ function abilityHelp(a: Ability, v: PlayerView): string {
     case 'wild':
       return '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番上の数字の代わりにはなれない（階段の一番上には置けない・1枚だけでは出せない）。';
     case 'overFesta':
-      return '場の枚数の上限（3枚）を超えて何枚でも足す。1枚出し・階段の場には次の数字から上へ連番、1枚出し・同じ数字の場には同じ数字。強さは足したカードを含めた★の最大。これで上がってもよい。';
+      return v.revolution && v.options.festaRevolution === 'reverse'
+        ? '場の枚数の上限（3枚）を超えて何枚でも足す。革命中は逆向き：1枚出し・階段の場には一番上の次の数字から上へ連番、1枚出し・同じ数字の場には★が場より低い同じ数字。強さ（★の最大）は変わらない。これで上がってもよい。'
+        : '場の枚数の上限（3枚）を超えて何枚でも足す。場を強くする向きだけ：1枚出し・階段の場には一番下の数字の次に小さい数字から下へ連番、1枚出し・同じ数字の場には★が場より高い同じ数字。強さは足したカードを含めた★の最大。これで上がってもよい。';
   }
 }
 
@@ -244,7 +267,9 @@ function overFestaChoices(v: PlayerView, of: OverFestaOptions): string {
   const run = of.run
     .map((_, i) => {
       const n = i + 1;
-      return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="run" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-run-${n}">連番${n}枚（${top + 1}${n > 1 ? `〜${top + n}` : ''}）→ ${low}〜${top + n}の階段${f.size + n}枚</button>`;
+      const nums = of.runUp ? `${top + 1}${n > 1 ? `〜${top + n}` : ''}` : `${low - 1}${n > 1 ? `〜${low - n}` : ''}`;
+      const range = of.runUp ? `${low}〜${top + n}` : `${low - n}〜${top}`;
+      return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="run" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-run-${n}">連番${n}枚（${nums}）→ ${range}の階段${f.size + n}枚</button>`;
     })
     .join('');
   const same = of.same

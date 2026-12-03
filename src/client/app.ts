@@ -9,7 +9,7 @@ import {
   canFesta,
   canPass,
   createGame,
-  festaTarget,
+  festaKind,
   overFestaOptions,
   playOptions,
   startNextRound,
@@ -79,8 +79,9 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     if (ui.fromDiscard > maxM) ui.fromDiscard = maxM;
     if (ui.fromDiscard < minM) ui.fromDiscard = minM;
     const playChoices = myTurn && state.phase === 'play' && (ui.selected.length > 0 || ui.wildMode) ? playOptions(state, HUMAN, ui.selected, ui.wildMode) : [];
-    const target = myTurn && state.phase === 'play' ? festaTarget(state) : null;
-    const festaUsable = target !== null && me !== undefined && me.hand.some((id) => canFesta(state, HUMAN, id));
+    // フェスタで足せる手札（1枚出しの場では連番と同じ数字の両方がありうる）
+    const festaCards = myTurn && state.phase === 'play' && me !== undefined ? me.hand.filter((id) => canFesta(state, HUMAN, id)) : [];
+    const festaSel = myTurn && !ui.wildMode && ui.selected.length === 1 && canFesta(state, HUMAN, ui.selected[0] as CardId) ? festaKind(state, ui.selected[0] as CardId) : null;
     const rule = state.options.passDraw;
     const passOk = myTurn && canPass(state, HUMAN);
     return {
@@ -89,8 +90,9 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       buildMaxFromDiscard: maxM,
       buildValid: myTurn && state.phase === 'build' && minM <= maxM,
       playChoices,
-      canFesta: myTurn && !ui.wildMode && ui.selected.length === 1 && canFesta(state, HUMAN, ui.selected[0] as CardId),
-      festaTarget: festaUsable ? target : null,
+      canFesta: festaSel !== null,
+      festaSelKind: festaSel,
+      festaCards,
       abilities: abilityAvailability(state, HUMAN),
       overFesta: myTurn && me !== undefined && state.phase === 'play' ? overFestaOptions(state, me) : null,
       canPass: passOk,

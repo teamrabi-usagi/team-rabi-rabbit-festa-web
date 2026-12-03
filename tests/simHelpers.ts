@@ -19,6 +19,10 @@ export interface SimStats {
   maxSame: number;
   /** オーバーフェスタで4枚以上になった場に、同じ枚数の組を出して上回った回数。 */
   bigPlays: number;
+  /** 通常のフェスタで同じ数字を足した回数（1枚出し・ペアの場へ）。 */
+  festaSame: number;
+  /** そのうちペアの場に足して同じ数字3枚にした回数。 */
+  festaPair: number;
 }
 
 export function totalCards(s: GameState): number {
@@ -39,7 +43,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -50,10 +54,15 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
       continue;
     }
     const action = decideCpuAction(s, s.turn, rng);
+    const before = s.field === null ? null : { kind: s.field.kind, size: s.field.size };
     const r = applyAction(s, s.turn, action, rng);
     stats.actions++;
     if (!r.ok) {
       throw new Error(`CPU action rejected (n=${n}, seed=${seed}): ${r.code} ${JSON.stringify(action)}`);
+    }
+    if (action.type === 'festa' && s.field?.kind === 'same') {
+      stats.festaSame++;
+      if (before?.kind === 'same' && before.size === 2) stats.festaPair++;
     }
     if (action.type === 'special' && action.ability === 'kiri') stats.kiri++;
     if (action.type === 'special' && action.ability === 'overFesta') stats.overFesta++;

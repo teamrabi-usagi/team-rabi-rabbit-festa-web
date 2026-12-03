@@ -24,6 +24,9 @@ export type PassDrawRule = 'optional' | 'none' | 'swap';
 /** 'single'＝場が1枚出しならどのカードにも／'single-under-8'＝1枚出しで★49以下（旧）／'any'＝どの型の場にも（旧）。 */
 export type KiriRule = 'single' | 'single-under-8' | 'any';
 
+/** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝逆（階段は数字の大きい側、同じ数字は★の低いカード）／'normal'＝ふだんと同じ。 */
+export type FestaRevolutionRule = 'reverse' | 'normal';
+
 /**
  * 【オプション】のルール設定値（1か所にまとめる）。既定値は docs/rules-v3.md の太字。
  */
@@ -32,6 +35,8 @@ export interface RuleOptions {
   readonly specialInHand: boolean;
   /** フェスタで足せる場の最大枚数（3＝3枚の場には足せない）。オーバーフェスタには関係しない。 */
   readonly festaMaxField: 3 | 4;
+  /** 革命中にフェスタで足す向き。 */
+  readonly festaRevolution: FestaRevolutionRule;
   /** パス後の引き方。 */
   readonly passDraw: PassDrawRule;
   /** 8切りが使える場の条件。 */
@@ -49,6 +54,7 @@ export interface RuleOptions {
 export const DEFAULT_RULES: RuleOptions = {
   specialInHand: false,
   festaMaxField: 3,
+  festaRevolution: 'reverse',
   passDraw: 'optional',
   kiriRule: 'single',
   allowedAbilities: ALL_ABILITIES,
@@ -65,6 +71,7 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   const r: { -readonly [K in keyof RuleOptions]: RuleOptions[K] } = { ...DEFAULT_RULES };
   if (typeof partial.specialInHand === 'boolean') r.specialInHand = partial.specialInHand;
   if (partial.festaMaxField === 3 || partial.festaMaxField === 4) r.festaMaxField = partial.festaMaxField;
+  if (partial.festaRevolution === 'reverse' || partial.festaRevolution === 'normal') r.festaRevolution = partial.festaRevolution;
   if (partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
   if (partial.kiriRule === 'single' || partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
   if (Array.isArray(partial.allowedAbilities)) {
