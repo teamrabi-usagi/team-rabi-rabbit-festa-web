@@ -40,7 +40,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       rng,
     );
   let state = makeState();
-  const ui: UiState = { selected: [], fromDiscard: 0, wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1 };
+  const ui: UiState = { selected: [], wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1 };
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   // デバッグ・確認用（Playwright などから状態を読む）
@@ -75,10 +75,6 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     const myTurn = isMyTurn();
     const me = state.players[HUMAN];
     const k = ui.selected.length;
-    const minM = Math.max(0, k - state.deck.length);
-    const maxM = Math.min(k, state.discard.length);
-    if (ui.fromDiscard > maxM) ui.fromDiscard = maxM;
-    if (ui.fromDiscard < minM) ui.fromDiscard = minM;
     const playChoices = myTurn && state.phase === 'play' && (ui.selected.length > 0 || ui.wildMode) ? playOptions(state, HUMAN, ui.selected, ui.wildMode) : [];
     // フェスタで足せる手札（1枚出しの場では連番と同じ数字の両方がありうる）
     const festaCards = myTurn && state.phase === 'play' && me !== undefined ? me.hand.filter((id) => canFesta(state, HUMAN, id)) : [];
@@ -87,9 +83,8 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     const passOk = myTurn && canPass(state, HUMAN);
     return {
       myTurn,
-      buildMinFromDiscard: minM,
-      buildMaxFromDiscard: maxM,
-      buildValid: myTurn && state.phase === 'build' && minM <= maxM,
+      // 引けるのは山札からだけなので、捨てられるのは山札の枚数まで
+      buildValid: myTurn && state.phase === 'build' && k <= state.deck.length,
       playChoices,
       canFesta: festaSel !== null,
       festaSelKind: festaSel,
@@ -113,7 +108,6 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
 
   function resetSelection(): void {
     ui.selected = [];
-    ui.fromDiscard = 0;
     ui.wildMode = false;
     ui.dialog = null;
   }
@@ -210,16 +204,8 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         ui.selected = [];
         render();
         return;
-      case 'm-inc':
-        ui.fromDiscard += 1;
-        render();
-        return;
-      case 'm-dec':
-        ui.fromDiscard -= 1;
-        render();
-        return;
       case 'build-confirm':
-        human({ type: 'build', discard: ui.selected, fromDiscard: ui.fromDiscard });
+        human({ type: 'build', discard: ui.selected });
         return;
       case 'play': {
         const c = controls().playChoices[Number(el.dataset.idx)];

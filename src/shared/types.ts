@@ -56,8 +56,6 @@ export interface RuleOptions {
   readonly startingLives: number;
   /** 配る手札の枚数。 */
   readonly handSize: number;
-  /** 捨て札の山を作るときに表向きにする枚数。 */
-  readonly initialDiscard: number;
 }
 
 export const DEFAULT_RULES: RuleOptions = {
@@ -73,7 +71,6 @@ export const DEFAULT_RULES: RuleOptions = {
   allowedAbilities: ALL_ABILITIES,
   startingLives: 2,
   handSize: 8,
-  initialDiscard: 8,
 };
 
 export const MIN_PLAYERS = 3;

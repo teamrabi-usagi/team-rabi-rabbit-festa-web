@@ -32,7 +32,7 @@ function act(state: GameState, p: number, action: Parameters<typeof applyAction>
 }
 
 describe('準備', () => {
-  it('手札8枚・捨て札の山8枚・残りが山札。特殊カードは手元に1枚。親から手札構築', () => {
+  it('手札8枚・捨て札の山は空・残りが山札。特殊カードは手元に1枚。親から手札構築', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }, { name: 'D', isCpu: true }], DEFAULT_RULES, seededRng(3));
     expect(s.phase).toBe('build');
     for (const p of s.players) {
@@ -40,8 +40,8 @@ describe('準備', () => {
       expect(p.special).toBe('held');
       expect(p.lives).toBe(2);
     }
-    expect(s.discard).toHaveLength(8);
-    expect(s.deck).toHaveLength(79 - 32 - 8);
+    expect(s.discard).toEqual([]);
+    expect(s.deck).toHaveLength(79 - 32);
     expect(s.turn).toBe(s.parent);
     const all = [...s.deck, ...s.discard, ...s.players.flatMap((p) => p.hand)];
     expect(new Set(all).size).toBe(79);
@@ -49,30 +49,38 @@ describe('準備', () => {
 });
 
 describe('手札構築', () => {
-  it('捨てた枚数だけ引く。捨て札の山からは上から順に、引いた後に捨てたカードを山に置く', () => {
+  it('捨て札の山は空から始まる。捨てた枚数だけ山札の上から引き、捨てたカードを捨て札の山に置く', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(5));
+    expect(s.discard).toEqual([]);
+    // 79枚から8枚ずつ配った残りが山札
+    expect(s.deck).toHaveLength(79 - 24);
     const p = s.players[s.turn]!;
     const before = [...p.hand];
-    const top2 = s.discard.slice(-2).reverse();
-    const deckTop = s.deck[s.deck.length - 1]!;
+    const top3 = s.deck.slice(-3).reverse();
     const discard = [before[0]!, before[1]!, before[2]!];
-    act(s, p.index, { type: 'build', discard, fromDiscard: 2 });
+    act(s, p.index, { type: 'build', discard });
     expect(p.hand).toHaveLength(8);
-    expect(p.hand).toEqual(expect.arrayContaining([...top2, deckTop]));
-    expect(s.discard.slice(-3)).toEqual(discard);
+    expect(p.hand).toEqual(expect.arrayContaining(top3));
+    expect(s.deck).toHaveLength(79 - 24 - 3);
+    expect(s.discard).toEqual(discard);
+    expect(s.log.at(-1)!.text).toContain('3枚捨てて、山札から3枚引いた');
     expect(s.turn).toBe((p.index + 1) % 3);
   });
 
-  it('捨て札の山から捨てた枚数より多くは引けない', () => {
+  it('手札構築でも捨て札の山からは引けない。捨てられるのは山札の枚数まで', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(5));
     const p = s.players[s.turn]!;
-    const r = applyAction(s, p.index, { type: 'build', discard: [p.hand[0]!], fromDiscard: 2 });
+    s.discard = s.deck.splice(0, s.deck.length - 2);
+    const r = applyAction(s, p.index, { type: 'build', discard: p.hand.slice(0, 3) });
     expect(r.ok).toBe(false);
+    expect(p.hand).toHaveLength(8);
+    act(s, p.index, { type: 'build', discard: p.hand.slice(0, 2) });
+    expect(s.deck).toEqual([]);
   });
 
   it('全員が終えたら大富豪フェーズ（最初に出す人はランダム）', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(5));
-    for (let i = 0; i < 3; i++) act(s, s.turn, { type: 'build', discard: [], fromDiscard: 0 });
+    for (let i = 0; i < 3; i++) act(s, s.turn, { type: 'build', discard: [] });
     expect(s.phase).toBe('play');
     expect(s.leader).not.toBeNull();
     expect(s.turn).toBe(s.leader);
@@ -664,6 +672,8 @@ describe('オーバーフェスタ（特殊カード）', () => {
 describe('捨て札の山の見え方', () => {
   it('プレイヤーに見えるのは一番上の1枚と枚数だけ', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(3));
+    expect(toPlayerView(s, 0).discardTop).toBeNull();
+    s.discard = s.deck.splice(0, 8);
     const v = toPlayerView(s, 0);
     expect(v.discardTop).toBe(s.discard[s.discard.length - 1]);
     expect(v.discardCount).toBe(8);
@@ -674,7 +684,7 @@ describe('捨て札の山の見え方', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(3));
     const p = s.players[s.turn]!;
     const d = p.hand.slice(0, 2);
-    act(s, p.index, { type: 'build', discard: d, fromDiscard: 0 });
+    act(s, p.index, { type: 'build', discard: d });
     const text = s.log.at(-1)!.text;
     expect(text).toContain('2枚捨てて');
     expect(text).not.toContain('★');

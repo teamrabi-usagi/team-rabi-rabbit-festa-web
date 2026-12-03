@@ -474,6 +474,10 @@ button.card:hover:not(:disabled) {
   font-size: 0.92rem;
   margin-bottom: 6px;
 }
+.build-row .warn {
+  color: var(--danger);
+  font-weight: bold;
+}
 .wild-note {
   color: #8e24aa;
 }

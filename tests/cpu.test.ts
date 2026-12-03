@@ -64,6 +64,8 @@ describe('CPUの考え方', () => {
   it('捨て札の山の一番上より下（自分が置いていないカード）の中身が変わっても、CPUの判断は変わらない', () => {
     for (let seed = 1; seed <= 30; seed++) {
       const s = createGame([{ name: 'A', isCpu: true }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }, { name: 'D', isCpu: true }], DEFAULT_RULES, seededRng(seed));
+      // 捨て札の山は空から始まるので、ほかの人が捨てたカード（中身は見えない）がある局面を作る
+      s.discard = s.deck.splice(0, 8);
       // 何人か構築を進めてから（自分が置いたカードが山に混ざる局面も含める）
       for (let k = 0; k < seed % 4; k++) {
         const a = decideCpuAction(s, s.turn, seededRng(seed + k));

@@ -17,7 +17,6 @@ export type Dialog = null | 'special' | 'pass';
 
 export interface UiState {
   selected: CardId[];
-  fromDiscard: number;
   wildMode: boolean;
   dialog: Dialog;
   flash: string | null;
@@ -29,8 +28,6 @@ export interface UiState {
 
 export interface Controls {
   readonly myTurn: boolean;
-  readonly buildMinFromDiscard: number;
-  readonly buildMaxFromDiscard: number;
   readonly buildValid: boolean;
   readonly playChoices: readonly Combo[];
   readonly canFesta: boolean;
@@ -174,16 +171,11 @@ function buildControls(v: PlayerView, ui: UiState, c: Controls): string {
     return `<div class="hint">${p ? esc(p.name) : ''}が手札構築中…</div>`;
   }
   const k = ui.selected.length;
-  const m = ui.fromDiscard;
+  const over = k > v.deckCount ? `<span class="warn">山札が${v.deckCount}枚なので、捨てられるのは${v.deckCount}枚までです</span>` : '';
   return `
-    <div class="hint">手札構築：捨てるカードを選んでください（0枚も可）。選んだ順に捨て札の山へ置き、最後に選んだカードが一番上になります。</div>
+    <div class="hint">手札構築：捨てるカードを選んでください（0枚も可）。捨てた枚数だけ山札から引きます（捨て札の山からは引けません）。選んだ順に捨て札の山へ置き、最後に選んだカードが一番上になります。</div>
     <div class="build-row">
-      <span>捨てる：<b>${k}</b>枚</span>
-      <span class="draw-pick">引く先：捨て札の山の上から
-        <button class="mini" data-act="m-dec" ${m <= c.buildMinFromDiscard ? 'disabled' : ''}>−</button>
-        <b data-testid="from-discard">${m}</b>
-        <button class="mini" data-act="m-inc" ${m >= c.buildMaxFromDiscard ? 'disabled' : ''}>＋</button>
-        枚、山札から <b>${k - m}</b>枚</span>
+      <span>捨てる：<b>${k}</b>枚 → 山札から <b>${k}</b>枚引く</span>${over}
       <button class="primary" data-act="build-confirm" ${c.buildValid ? '' : 'disabled'}>確定（${k === 0 ? '交換しない' : `${k}枚捨てて${k}枚引く`}）</button>
       ${k > 0 ? '<button data-act="clear-sel">選択を解除</button>' : ''}
     </div>`;

@@ -13,8 +13,8 @@ import type { FieldCard, FieldState, GameState, LogKind, PlayerState, RabbitEigh
 export type DrawSource = 'none' | 'deck';
 
 export type Action =
-  /** 手札構築：discard を捨て（配列の最後が捨て札の山の一番上になる）、捨て札の山の上から fromDiscard 枚・残りを山札から引く。 */
-  | { readonly type: 'build'; readonly discard: readonly CardId[]; readonly fromDiscard: number }
+  /** 手札構築：discard を捨て（配列の最後が捨て札の山の一番上になる）、同じ枚数を山札から引く（捨て札の山からは引けない）。 */
+  | { readonly type: 'build'; readonly discard: readonly CardId[] }
   /** カードを出す。wild=true なら特殊カードをワイルドとして組に含める。kind / wildAs で解釈を指定（省略時は既定の解釈）。 */
   | { readonly type: 'play'; readonly cards: readonly CardId[]; readonly wild?: boolean; readonly kind?: ComboKind; readonly wildAs?: number | null }
   | { readonly type: 'festa'; readonly card: CardId }
@@ -107,7 +107,8 @@ function startRound(state: GameState, rng: Rng): void {
     p.built = false;
     p.ownDiscards = [];
   }
-  state.discard = cards.splice(cards.length - options.initialDiscard, options.initialDiscard);
+  // 捨て札の山は空から始まる（手札構築で捨てたカードと、流れた場のカードが入る）
+  state.discard = [];
   state.deck = cards;
   state.played = [];
   state.field = null;
@@ -433,7 +434,7 @@ export function applyAction(state: GameState, playerIndex: number, action: Actio
   }
   switch (action.type) {
     case 'build':
-      return doBuild(state, p, action.discard, action.fromDiscard, rng);
+      return doBuild(state, p, action.discard, rng);
     case 'play':
       return doPlay(state, p, action.cards, action.wild === true, action.kind, action.wildAs);
     case 'festa':
@@ -449,7 +450,7 @@ export function applyAction(state: GameState, playerIndex: number, action: Actio
   }
 }
 
-function doBuild(state: GameState, p: PlayerState, discard: readonly CardId[], fromDiscard: number, rng: Rng): EngineResult {
+function doBuild(state: GameState, p: PlayerState, discard: readonly CardId[], rng: Rng): EngineResult {
   if (state.phase !== 'build' || p.built) {
     return fail('bad_phase', '手札構築フェーズではありません');
   }
@@ -457,19 +458,11 @@ function doBuild(state: GameState, p: PlayerState, discard: readonly CardId[], f
     return fail('bad_cards', '捨てるカードが手札にありません');
   }
   const k = discard.length;
-  if (!Number.isInteger(fromDiscard) || fromDiscard < 0 || fromDiscard > k) {
-    return fail('bad_draw', '捨て札の山から引けるのは捨てた枚数までです');
+  // 引けるのは山札からだけなので、捨てられるのは山札の枚数まで
+  if (k > state.deck.length) {
+    return fail('bad_draw', `山札が${state.deck.length}枚なので、捨てられるのは${state.deck.length}枚までです`);
   }
-  if (fromDiscard > state.discard.length || k - fromDiscard > state.deck.length) {
-    return fail('bad_draw', '山札または捨て札の山の枚数が足りません');
-  }
-  const drawn: CardId[] = [];
-  for (let i = 0; i < fromDiscard; i++) {
-    drawn.push(state.discard.pop() as CardId);
-  }
-  for (let i = 0; i < k - fromDiscard; i++) {
-    drawn.push(state.deck.pop() as CardId);
-  }
+  const drawn = state.deck.splice(state.deck.length - k, k).reverse();
   p.hand = p.hand.filter((id) => !discard.includes(id)).concat(drawn);
   // 引いた後に、捨てたカードを捨て札の山に置く（配列の最後が一番上）。
   state.discard.push(...discard);
@@ -479,8 +472,7 @@ function doBuild(state: GameState, p: PlayerState, discard: readonly CardId[], f
     log(state, p.index, 'build', `${p.name}：手札をそのまま残した`);
   } else {
     // 捨て札の山は一番上しか見えないので、ログにも捨てたカードの中身は書かない（一番上は画面で見える）。
-    const src = fromDiscard === 0 ? `山札から${k}枚` : fromDiscard === k ? `捨て札の山から${k}枚` : `捨て札の山から${fromDiscard}枚・山札から${k - fromDiscard}枚`;
-    log(state, p.index, 'build', `${p.name}：${k}枚捨てて、${src}引いた`);
+    log(state, p.index, 'build', `${p.name}：${k}枚捨てて、山札から${k}枚引いた`);
   }
   advanceBuild(state, p.index, rng);
   bump(state);

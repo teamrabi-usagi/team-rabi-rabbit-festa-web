@@ -263,7 +263,7 @@ function decideBuild(state: GameState, p: PlayerState, rng: Rng): Action {
   const keep = p.hand.map((id) => [base - sc(without(h, [id])), id] as const).sort((a, b) => a[0] - b[0]);
   const first = keep[0];
   if (first === undefined) {
-    return { type: 'build', discard: [], fromDiscard: 0 };
+    return { type: 'build', discard: [] };
   }
   const h0 = without(h, [first[1]]);
   const s0 = sc(h0);
@@ -276,39 +276,18 @@ function decideBuild(state: GameState, p: PlayerState, rng: Rng): Action {
   E = ns > 0 ? E / ns : 0;
   // 引いたカードは読めない分だけ割り引く（シミュレーターより慎重に。強い1枚を捨てすぎないように）。
   let D = keep.filter(([v]) => v < E - BUILD_MARGIN).map(([, id]) => id);
-  const supply = state.deck.length + state.discard.length;
-  D = D.slice(0, supply);
+  // 引けるのは山札からだけ
+  D = D.slice(0, state.deck.length);
   if (D.length === 0) {
-    return { type: 'build', discard: [], fromDiscard: 0 };
+    return { type: 'build', discard: [] };
   }
-  let cur = without(h, D);
-  let need = D.length;
-  let fromDiscard = 0;
-  let deckLeft = state.deck.length;
-  // 捨て札の山は、知っているカード（一番上・自分が置いたカード）だけを見て引くか決める。
-  // 知らないカードは山札と同じく期待値 E で、山札が足りないときだけ引く。
-  const known = knownPile(state, p);
-  let pos = state.discard.length - 1;
-  while (need > 0 && pos >= 0) {
-    const card = known.get(pos);
-    const worth = card !== undefined && sc(cur.concat([card])) - sc(cur) >= E;
-    if (worth || need > deckLeft) {
-      if (card !== undefined) cur = cur.concat([card]);
-      pos--;
-      fromDiscard++;
-      need--;
-    } else {
-      break;
-    }
-  }
-  deckLeft -= need;
   // 捨てる順はばらばら（一番上に何が来るかを読ませない）。
   const order = [...D];
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [order[i], order[j]] = [order[j] as CardId, order[i] as CardId];
   }
-  return { type: 'build', discard: order, fromDiscard };
+  return { type: 'build', discard: order };
 }
 
 // ---------------------------------------------------------------- 大富豪
@@ -517,7 +496,7 @@ export function decideCpuAction(state: GameState, playerIndex: number, rng: Rng 
 export function fallbackAction(state: GameState, playerIndex: number): Action {
   const p = state.players[playerIndex] as PlayerState;
   if (state.phase === 'build') {
-    return { type: 'build', discard: [], fromDiscard: 0 };
+    return { type: 'build', discard: [] };
   }
   if (state.pendingSwap) {
     return { type: 'swapDiscard', card: p.hand[0] as CardId };

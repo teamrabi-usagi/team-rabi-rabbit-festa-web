@@ -165,11 +165,11 @@ describe('ラビット8', () => {
     expect(me.out).toBe(true);
     expect(me.built).toBe(true);
     expect(s.turn).toBe(first);
-    act(s, first, { type: 'build', discard: [], fromDiscard: 0 });
+    act(s, first, { type: 'build', discard: [] });
     // other を飛ばして次の人へ
     const third = (first + 2) % 3;
     expect(s.turn).toBe(third);
-    act(s, third, { type: 'build', discard: [], fromDiscard: 0 });
+    act(s, third, { type: 'build', discard: [] });
     expect(s.phase).toBe('play');
     expect(s.turn).not.toBe(other);
   });
