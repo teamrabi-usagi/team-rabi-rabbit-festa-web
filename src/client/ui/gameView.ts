@@ -200,16 +200,13 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
   if (f === null) {
     need = v.continuing ? '革命を使いました。続けて出してください。' : 'あなたが出す番です（場は空）。1枚出し・階段（2〜3枚）・同じ数字（2〜3枚）から選んで出してください。';
   } else {
-    need =
-      f.size > 3
-        ? `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。一度に出せるのは3枚までなので、出して上回ることはできません。`
-        : `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数の組なら出せます。`;
+    need = `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数（${f.size}枚）の組なら出せます。`;
     if (!c.anyPlay) need += ' 出せる組がありません。';
     if (c.festaTarget !== null) need += ` フェスタ：${c.festaTarget}を足せます（光っているカード）。`;
     if (v.continuing) need = '革命を使いました。続けて出すか、パスしてください。 ' + need;
   }
   return `
-    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（カードを選ばなければワイルド1枚出し★0）。 ' : ''}${need}</div>
+    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（ワイルドは一番上の数字の代わりにはなれません）。 ' : ''}${need}</div>
     <div class="action-row">
       ${playButtons}
       <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${c.festaTarget !== null ? `（${c.festaTarget}を足す）` : ''}</button>
@@ -230,9 +227,9 @@ function abilityHelp(a: Ability, v: PlayerView): string {
     case 'revolution':
       return 'このラウンドの間、強さが逆転（★が低いほど強い）。使った後も続けて出せる。';
     case 'wild':
-      return 'どのカードの代わりにもなる。組の一部にするか、1枚出し（★0）として出す。';
+      return '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番上の数字の代わりにはなれない（階段の一番上には置けない・1枚だけでは出せない）。';
     case 'overFesta':
-      return '場の枚数の上限（3枚）を超えて何枚でも足す。1枚出し・階段の場には次の数字からの連番、1枚出し・同じ数字の場には同じ数字。強さは足したカードを含めた★の最大。これで上がってもよい。';
+      return '場の枚数の上限（3枚）を超えて何枚でも足す。1枚出し・階段の場には次の数字から上へ連番、1枚出し・同じ数字の場には同じ数字。強さは足したカードを含めた★の最大。これで上がってもよい。';
   }
 }
 

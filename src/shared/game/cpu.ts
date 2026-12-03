@@ -11,7 +11,7 @@
 import type { Ability, CardId, Rng } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
-import { beats } from '../rules/combos.js';
+import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
 import { canFesta, canKiri, festaTarget, handCount, overFestaOptions, playOptions, type Action } from './engine.js';
 import type { GameState, PlayerState } from './state.js';
 
@@ -76,7 +76,10 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
     const tokens = idx.map((i) => hand[i] as number);
     out.push({ mask, part: { tokens, kind, size: idx.length, str: strOf(tokens), lo, wildAs } });
   };
-  hand.forEach((t, i) => add([i], 'single', t === SP ? null : cardNumber(t), null));
+  // ワイルドは一番上の数字の代わりになれない：ワイルド1枚だけの組・ワイルドが階段の一番上になる組は作らない。
+  hand.forEach((t, i) => {
+    if (t !== SP) add([i], 'single', cardNumber(t), null);
+  });
   for (let v = 0; v <= MAX_NUMBER; v++) {
     const L = byV[v] as number[];
     for (let a = 0; a < L.length; a++) {
@@ -93,9 +96,9 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
   const withW = (v: number): number[] => (byV[v] as number[]).concat(w >= 0 ? [w] : []);
   for (let v = 0; v < MAX_NUMBER; v++) {
     for (const a of withW(v)) {
-      for (const b of withW(v + 1)) {
+      for (const b of byV[v + 1] as number[]) {
         if (a === b) continue;
-        const wildAs = a === w ? v : b === w ? v + 1 : null;
+        const wildAs = a === w ? v : null;
         add([a, b], 'stairs', v, wildAs);
       }
     }
@@ -103,9 +106,9 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
   for (let v = 0; v + 2 <= MAX_NUMBER; v++) {
     for (const a of withW(v)) {
       for (const b of withW(v + 1)) {
-        for (const c of withW(v + 2)) {
-          if (Number(a === w) + Number(b === w) + Number(c === w) > 1) continue;
-          const wildAs = a === w ? v : b === w ? v + 1 : c === w ? v + 2 : null;
+        for (const c of byV[v + 2] as number[]) {
+          if (a === w && b === w) continue;
+          const wildAs = a === w ? v : b === w ? v + 1 : null;
           add([a, b, c], 'stairs', v, wildAs);
         }
       }
@@ -169,7 +172,8 @@ function dp(handIn: readonly number[], rev: boolean): DpResult {
       CH[m] = bc;
     }
     const parts: Part[] = [];
-    for (let m = size - 1; m > 0; ) {
+    // 分けられない手札（ワイルドを組に入れられない）は評価 -Infinity・分け方なし
+    for (let m = F[size - 1] === -Infinity ? 0 : size - 1; m > 0; ) {
       const c = cs[CH[m] as number] as { mask: number; part: Part };
       parts.push(c.part);
       m ^= c.mask;
@@ -313,6 +317,61 @@ interface Candidate {
   readonly g: number;
 }
 
+const BIG_COMBO_LIMIT = 400;
+
+/**
+ * 手札から作れる size 枚（4枚以上）の階段・同じ数字。hand に SP（ワイルド）を含めてよい（1つの組に1枚まで・一番上の数字には使わない）。
+ * 数が多くなりすぎないよう BIG_COMBO_LIMIT 個で打ち切る。
+ */
+function bigCombos(hand: readonly number[], kind: ComboKind, size: number): Part[] {
+  const out: Part[] = [];
+  const hasW = hand.includes(SP);
+  const byV: number[][] = Array.from({ length: MAX_NUMBER + 1 }, () => []);
+  for (const t of hand) {
+    if (t !== SP) (byV[cardNumber(t)] as number[]).push(t);
+  }
+  const push = (tokens: number[], lo: number, wildAs: number | null): boolean => {
+    out.push({ tokens, kind, size, str: strOf(tokens), lo, wildAs });
+    return out.length < BIG_COMBO_LIMIT;
+  };
+  if (kind === 'same') {
+    for (let v = 0; v <= MAX_NUMBER; v++) {
+      const L = byV[v] as number[];
+      // 本物のカード k 枚（k = size か、ワイルドを入れて size-1）を選ぶ
+      for (const k of hasW ? [size, size - 1] : [size]) {
+        if (k < 1 || L.length < k) continue;
+        const pick = (start: number, acc: number[]): boolean => {
+          if (acc.length === k) return push(k === size ? acc : [...acc, SP], v, k === size ? null : v);
+          for (let i = start; i < L.length; i++) {
+            if (!pick(i + 1, [...acc, L[i] as number])) return false;
+          }
+          return true;
+        };
+        if (!pick(0, [])) return out;
+      }
+    }
+    return out;
+  }
+  if (kind === 'stairs') {
+    for (let lo = 0; lo + size - 1 <= MAX_NUMBER; lo++) {
+      const top = lo + size - 1;
+      const walk = (v: number, acc: number[], usedW: boolean, wildAs: number | null): boolean => {
+        if (v > top) return push(acc, lo, wildAs);
+        for (const t of byV[v] as number[]) {
+          if (!walk(v + 1, [...acc, t], usedW, wildAs)) return false;
+        }
+        // ワイルドは1枚まで・一番上の数字には使わない
+        if (hasW && !usedW && v !== top) {
+          if (!walk(v + 1, [...acc, SP], true, v)) return false;
+        }
+        return true;
+      };
+      if (!walk(lo, [], false, null)) return out;
+    }
+  }
+  return out;
+}
+
 function partToAction(part: Part): Action {
   const cards = part.tokens.filter((t) => t !== SP);
   const wild = part.tokens.includes(SP);
@@ -353,6 +412,13 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     if (!beats({ kind: c.kind, size: c.size, strength: c.str }, field, rev)) continue;
     const after = without(h, c.tokens);
     cand.push({ action: partToAction(c), g: hv(after, rev, A) - V0 });
+  }
+  // オーバーフェスタで4枚以上になった場には、同じ型・同じ枚数の組を一度に出す
+  if (field.size > MAX_LEAD_SIZE) {
+    for (const c of bigCombos(src, field.kind, field.size)) {
+      if (!beats({ kind: c.kind, size: c.size, strength: c.str }, field, rev)) continue;
+      cand.push({ action: partToAction(c), g: hv(without(h, c.tokens), rev, A) - V0 });
+    }
   }
   // フェスタ
   const target = festaTarget(state);

@@ -6,7 +6,7 @@
 import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
 import { KIRI_STAR_LIMIT, MAX_NUMBER, allCardIds, cardNumber, cardStar, shuffleInPlace } from '../rules/cards.js';
-import { beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
+import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
 import type { FieldCard, FieldState, GameState, LogKind, PlayerState } from './state.js';
 
 export type DrawSource = 'none' | 'deck' | 'discard';
@@ -181,23 +181,31 @@ export function playOptions(state: GameState, playerIndex: number, cards: readon
   if (!cards.every((id) => p.hand.includes(id))) {
     return [];
   }
-  if (wild && !canPlayWild(state, p)) {
+  if (wild && cards.length === 0) {
+    return wildSingleFallback(state, p) ? [WILD_SINGLE] : [];
+  }
+  if (wild && !canUseAbility(state, p, 'wild')) {
     return [];
   }
-  const combos = interpretCombo(cards, wild);
   const field = state.field;
   if (field === null) {
-    return combos;
+    // 何もない場への切り出しは3枚まで
+    return interpretCombo(cards, wild);
   }
-  return combos.filter((c) => beats(c, field, state.revolution));
+  // 場に合わせて出すときは、場と同じ枚数まで（オーバーフェスタで4枚以上になった場にも同じ枚数で出せる）
+  return interpretCombo(cards, wild, field.size).filter((c) => beats(c, field, state.revolution));
 }
 
 function canPlayWild(state: GameState, p: PlayerState): boolean {
-  if (canUseAbility(state, p, 'wild')) {
-    return true;
-  }
-  // 実装で決めたこと：specialInHand=true で手札が特殊カードだけ・場が空・ワイルドも革命も選べない設定のときは、
-  // 詰まないようにワイルド1枚出しを認める。
+  return (canUseAbility(state, p, 'wild') && p.hand.length > 0) || wildSingleFallback(state, p);
+}
+
+/**
+ * ワイルドは一番上の数字の代わりになれないので、ワイルド1枚だけでは出せない。
+ * 実装で決めたこと：specialInHand=true で手札が特殊カードだけ・場が空・革命を選べない設定のときだけは、
+ * 詰まないようにワイルド1枚出し（★0）を認める。
+ */
+function wildSingleFallback(state: GameState, p: PlayerState): boolean {
   return (
     state.options.specialInHand &&
     p.special === 'held' &&
@@ -207,7 +215,7 @@ function canPlayWild(state: GameState, p: PlayerState): boolean {
   );
 }
 
-/** 既定の解釈：同じ数字を優先、階段ならワイルドをなるべく上の数字として使う。 */
+/** 既定の解釈：同じ数字を優先、階段なら一番上の数字が大きい解釈（ワイルドは一番上には置けない）。 */
 function pickDefaultCombo(options: readonly Combo[]): Combo | undefined {
   const same = options.find((c) => c.kind === 'same');
   if (same !== undefined) {

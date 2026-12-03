@@ -71,6 +71,42 @@ describe('CPUの考え方', () => {
     expect(applyAction(s, 1, a).ok).toBe(true);
   });
 
+  it('オーバーフェスタで4枚以上になった場に、出せるなら同じ枚数の組を出す（同じ数字6枚・階段4枚）', () => {
+    const elevens = [0, 1, 2, 3, 4, 5].map((k) => card(11, k));
+    const same = playState([[card(0)], [...elevens, card(12, 6)], [card(3, 0)]], {
+      turn: 1,
+      field: { kind: 'same', size: 6, strength: cardStar(card(12, 0)), low: 12, top: 12, owner: 0, cards: [0, 1, 2, 3, 4, 5].map((k) => ({ id: card(12, k), as: null })) },
+    });
+    same.players[1]!.special = 'used';
+    const a = decideCpuAction(same, 1, seededRng(1));
+    expect(a).toMatchObject({ type: 'play', kind: 'same' });
+    expect([...(a.type === 'play' ? a.cards : [])].sort()).toEqual([...elevens].sort());
+    expect(applyAction(same, 1, a).ok).toBe(true);
+
+    const run = playState([[card(0)], [card(2, 0), card(3, 0), card(4, 0), card(5, 0), card(12, 6)], [card(3, 1)]], {
+      turn: 1,
+      field: { kind: 'stairs', size: 4, strength: cardStar(card(5, 1)), low: 5, top: 8, owner: 0, cards: [5, 6, 7, 8].map((v) => ({ id: card(v, 1), as: null })) },
+    });
+    run.players[1]!.special = 'used';
+    const b = decideCpuAction(run, 1, seededRng(1));
+    expect(b).toMatchObject({ type: 'play', kind: 'stairs' });
+    expect(b.type === 'play' ? b.cards : []).toHaveLength(4);
+    expect(applyAction(run, 1, b).ok).toBe(true);
+    expect(run.field).toMatchObject({ size: 4, low: 2, top: 5 });
+  });
+
+  it('CPUはワイルドを一番上の数字の代わりにしない・ワイルド1枚だけでは出さない', () => {
+    const { SP } = __cpuInternals;
+    const parts = __cpuInternals.dp([card(5, 0), card(6, 0), SP], false).all;
+    expect(parts.some((pt) => pt.tokens.includes(SP))).toBe(true);
+    for (const pt of parts) {
+      if (pt.tokens.includes(SP)) {
+        expect(pt.size).toBeGreaterThan(1);
+        if (pt.kind === 'stairs') expect(pt.wildAs).not.toBe((pt.lo as number) + pt.size - 1);
+      }
+    }
+  });
+
   it('CPUの行動はいつもルールに通る（いろいろな局面で）', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const rng = seededRng(seed);

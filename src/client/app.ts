@@ -19,6 +19,7 @@ import { decideCpuAction, fallbackAction } from '../shared/game/cpu.js';
 import type { GameState } from '../shared/game/state.js';
 import { toPlayerView } from '../shared/game/view.js';
 import { seededRng } from '../shared/rules/rng.js';
+import { MAX_LEAD_SIZE } from '../shared/rules/combos.js';
 import { renderGame, type Controls, type UiState } from './ui/gameView.js';
 import { CPU_NAMES, SPEED_MS, type AppSettings, type Speed } from './ui/settings.js';
 
@@ -49,19 +50,24 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     return (state.phase === 'build' || state.phase === 'play') && state.turn === HUMAN && me !== undefined && !me.out;
   }
 
+  /** 一度に選べる枚数（何もない場には3枚まで。場に合わせて出すときは場の枚数まで）。 */
+  function maxSelect(): number {
+    return Math.max(MAX_LEAD_SIZE, state.field?.size ?? 0);
+  }
+
   function hasAnyPlay(): boolean {
     const hand = state.players[HUMAN]?.hand ?? [];
     const n = hand.length;
-    for (let a = 0; a < n; a++) {
-      if (playOptions(state, HUMAN, [hand[a] as CardId], false).length) return true;
-      for (let b = a + 1; b < n; b++) {
-        if (playOptions(state, HUMAN, [hand[a] as CardId, hand[b] as CardId], false).length) return true;
-        for (let c = b + 1; c < n; c++) {
-          if (playOptions(state, HUMAN, [hand[a] as CardId, hand[b] as CardId, hand[c] as CardId], false).length) return true;
-        }
+    const max = maxSelect();
+    const pick = (start: number, acc: CardId[]): boolean => {
+      if (acc.length > 0 && playOptions(state, HUMAN, acc, false).length) return true;
+      if (acc.length >= max) return false;
+      for (let i = start; i < n; i++) {
+        if (pick(i + 1, [...acc, hand[i] as CardId])) return true;
       }
-    }
-    return false;
+      return false;
+    };
+    return pick(0, []);
   }
 
   function controls(): Controls {
@@ -163,12 +169,12 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
           ui.selected = ui.selected[0] === id ? [] : [id];
         } else if (ui.selected.includes(id)) {
           ui.selected = ui.selected.filter((x) => x !== id);
-        } else if (state.phase === 'build' || ui.selected.length < 3) {
+        } else if (state.phase === 'build' || ui.selected.length < maxSelect()) {
           ui.selected = [...ui.selected, id];
         } else {
-          ui.flash = '一度に出せるのは3枚までです';
+          ui.flash = state.field === null ? '何もない場に出せるのは3枚までです' : `この場に出せるのは${state.field.size}枚までです`;
         }
-        if (state.phase === 'play' && ui.flash === '一度に出せるのは3枚までです' && ui.selected.length < 3) ui.flash = null;
+        if (state.phase === 'play' && ui.flash !== null && ui.flash.endsWith('枚までです') && ui.selected.length < maxSelect()) ui.flash = null;
         render();
         return;
       }

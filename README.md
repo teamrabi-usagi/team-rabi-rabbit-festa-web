@@ -33,8 +33,10 @@ gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsco
 ## テスト
 
 ```bash
-npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い200回＋8切り・オーバーフェスタの使用確認45回
+npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い200回＋8切り・オーバーフェスタの使用確認45回＋4枚以上の場に同じ枚数の組を出す確認300回
 npm run typecheck
 ```
 
 ブラウザで最後まで遊ぶ確認（Playwright）：`npm run dev` を起動したまま `npm run screenshots`。`screenshots/` に各場面の画像ができる（引数：`node scripts/playthrough.mjs <URL> <CPU人数> <seed> <ファイル名の接頭辞>`）。
+
+4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 6〜12 の7枚の階段に 3〜9 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。

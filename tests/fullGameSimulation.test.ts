@@ -48,6 +48,17 @@ describe('CPUが8切り・オーバーフェスタを実際に使う', () => {
   }, 60_000);
 });
 
+describe('CPUが4枚以上になった場に同じ枚数の組を出す', () => {
+  it('3〜5人の既定ルールで、オーバーフェスタで4枚以上になった場を同じ枚数の組で上回ることがある', () => {
+    let bigPlays = 0;
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= 100; seed++) bigPlays += runCpuGame(n, seed * 7919 + n).stats.bigPlays;
+    }
+    expect(bigPlays).toBeGreaterThan(0);
+    console.log(`4枚以上の組を出した回数：${bigPlays}回（300ゲーム）`);
+  }, 120_000);
+});
+
 describe('CPUだけで最後まで遊ぶ（オプションを変えて）', () => {
   const variants: Partial<RuleOptions>[] = [
     { specialInHand: true },

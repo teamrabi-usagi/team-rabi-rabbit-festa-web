@@ -22,6 +22,9 @@ function singleField(id: CardId, owner: number) {
   return { kind: 'single' as const, size: 1, strength: cardStar(id), low: v, top: v, owner, cards: [{ id, as: null }] };
 }
 
+/** ワイルド1枚出し（★0）の場。ふだんは出せないが、specialInHand=true で詰まないようにするときだけできる。 */
+const WILD_SINGLE_FIELD = { kind: 'single' as const, size: 1, strength: 0, low: null, top: null, owner: 0, cards: [{ id: null, as: null }] };
+
 function act(state: GameState, p: number, action: Parameters<typeof applyAction>[2]) {
   const r = applyAction(state, p, action, seededRng(9));
   if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
@@ -196,8 +199,7 @@ describe('フェスタ', () => {
     act(s, 0, { type: 'play', cards: [card(5, 0), card(5, 1)] });
     expect(canFesta(s, 1, card(6, 0))).toBe(false);
 
-    const w = playState([[card(4, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
-    act(w, 0, { type: 'play', cards: [], wild: true });
+    const w = playState([[card(4, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]], { turn: 1, field: WILD_SINGLE_FIELD });
     expect(w.field?.low).toBeNull();
     for (const id of [card(6, 0), card(9, 0)]) expect(canFesta(w, 1, id)).toBe(false);
   });
@@ -217,9 +219,8 @@ describe('特殊カード', () => {
     }
   });
 
-  it('8切り（既定）：ワイルド1枚出しの場にも使える', () => {
-    const s = playState([[card(4, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [], wild: true });
+  it('8切り（既定）：ワイルド1枚出しの場（specialInHand=true の詰み回避でだけできる）にも使える', () => {
+    const s = playState([[card(4, 0), card(12, 0)], [card(6, 0), card(9, 0)], [card(10, 0), card(11, 0)]], { turn: 1, field: WILD_SINGLE_FIELD });
     expect(s.field).toMatchObject({ kind: 'single', size: 1, low: null });
     expect(abilityAvailability(s, 1).kiri).toBe(true);
   });
@@ -288,10 +289,32 @@ describe('特殊カード', () => {
     expect(s.players[1]!.special).toBe('used');
   });
 
-  it('ワイルドで階段の解釈を選べる（4-5 か 5-6）', () => {
+  it('ワイルドで階段の解釈を選べる（5+ワイルドは 4-5。ワイルドが一番上になる 5-6 は不可）', () => {
     const s = playState([[card(5, 0), card(12, 0)], [card(9, 0)], [card(11, 0)]]);
+    expect(playOptions(s, 0, [card(5, 0)], true).map((c) => `${c.kind}:${c.wildAs}`).sort()).toEqual(['same:5', 'stairs:4']);
+    expect(applyAction(s, 0, { type: 'play', cards: [card(5, 0)], wild: true, kind: 'stairs', wildAs: 6 }).ok).toBe(false);
     act(s, 0, { type: 'play', cards: [card(5, 0)], wild: true, kind: 'stairs', wildAs: 4 });
     expect(s.field).toMatchObject({ kind: 'stairs', low: 4, top: 5 });
+  });
+
+  it('ワイルド1枚だけは出せない（場が空でも、1枚出しの場でも）', () => {
+    const s = playState([[card(5, 0), card(12, 0)], [card(9, 0), card(3)], [card(11, 0)]]);
+    expect(playOptions(s, 0, [], true)).toEqual([]);
+    expect(applyAction(s, 0, { type: 'play', cards: [], wild: true }).ok).toBe(false);
+    act(s, 0, { type: 'play', cards: [card(12, 0)] });
+    expect(playOptions(s, 1, [], true)).toEqual([]);
+    expect(applyAction(s, 1, { type: 'play', cards: [], wild: true }).ok).toBe(false);
+  });
+
+  it('specialInHand=true で手札が特殊カードだけ・場が空・革命を選べないときだけ、詰まないようにワイルド1枚出し（★0）ができる', () => {
+    const s = playState([[], [card(9, 0)], [card(11, 0)]], { rules: { specialInHand: true, allowedAbilities: ['wild', 'kiri'] } });
+    expect(abilityAvailability(s, 0).wild).toBe(true);
+    act(s, 0, { type: 'play', cards: [], wild: true });
+    expect(s.field).toMatchObject({ kind: 'single', strength: 0, low: null });
+    expect(s.players[0]!.out).toBe(true);
+    // 革命を選べるなら革命で上がれるので、ワイルド1枚出しはできない
+    const t = playState([[], [card(9, 0)], [card(11, 0)]], { rules: { specialInHand: true } });
+    expect(playOptions(t, 0, [], true)).toEqual([]);
   });
 
   it('特殊カードが手元に残っていても、手札が0枚なら上がり', () => {
@@ -359,15 +382,30 @@ describe('オーバーフェスタ（特殊カード）', () => {
     expect(canFesta(s, 1, card(8, 0))).toBe(false);
     act(s, 1, { type: 'special', ability: 'overFesta' });
     expect(s.field).toMatchObject({ kind: 'stairs', size: 4, low: 5, top: 8, strength: cardStar(card(5, 0)) });
-    // 4枚の場を出して上回ることはできない
+    // 2枚では4枚の場を上回れない
     expect(playOptions(s, 2, [card(10, 0), card(11, 0)], false)).toHaveLength(0);
   });
 
-  it('ワイルドを含む階段の場にも足せる（ワイルドが代わりをした数字の次から）', () => {
-    const s = playState([[card(5, 0), card(12, 0)], [card(7, 0), card(8, 0), card(2, 0)], [card(10, 0), card(11, 0)]]);
-    act(s, 0, { type: 'play', cards: [card(5, 0)], wild: true, kind: 'stairs', wildAs: 6 });
+  it('ワイルドを含む階段の場にも足せる（場の一番上の次の数字から）', () => {
+    const s = playState([[card(5, 0), card(7, 1), card(12, 0)], [card(8, 0), card(9, 0), card(2, 0)], [card(10, 0), card(11, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(5, 0), card(7, 1)], wild: true, kind: 'stairs', wildAs: 6 });
     act(s, 1, { type: 'special', ability: 'overFesta' });
-    expect(s.field).toMatchObject({ size: 4, low: 5, top: 8 });
+    expect(s.field).toMatchObject({ size: 5, low: 5, top: 9 });
+  });
+
+  it('数字が高くなる方向にしか足せない（3-4-5 に 6〜10 を足して 3〜10 の8枚。2 や 1 は足せない）', () => {
+    const s = playState([
+      [card(3, 0), card(4, 0), card(5, 0), card(12, 0)],
+      [card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(10, 0), card(2, 0), card(1)],
+      [card(11, 0), card(12, 1)],
+    ]);
+    act(s, 0, { type: 'play', cards: [card(3, 0), card(4, 0), card(5, 0)] });
+    expect(overFestaOptions(s, s.players[1]!)!.run).toEqual([card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(10, 0)]);
+    // 下の数字（2、1-2）は足せない
+    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(2, 0)] }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'special', ability: 'overFesta', cards: [card(1), card(2, 0)] }).ok).toBe(false);
+    act(s, 1, { type: 'special', ability: 'overFesta', cards: [card(6, 0), card(7, 0), card(8, 0), card(9, 0), card(10, 0)] });
+    expect(s.field).toMatchObject({ kind: 'stairs', size: 8, low: 3, top: 10, strength: cardStar(card(3, 0)) });
   });
 
   it('オーバーフェスタで上がってよい', () => {
@@ -430,8 +468,7 @@ describe('オーバーフェスタ（特殊カード）', () => {
   });
 
   it('ワイルド1枚の場・場が空・足せるカードがないときは使えない', () => {
-    const w = playState([[card(4, 0), card(12, 0)], [card(0), card(1), card(6, 0)], [card(10, 0), card(11, 0)]]);
-    act(w, 0, { type: 'play', cards: [], wild: true });
+    const w = playState([[card(4, 0), card(12, 0)], [card(0), card(1), card(6, 0)], [card(10, 0), card(11, 0)]], { turn: 1, field: WILD_SINGLE_FIELD });
     expect(abilityAvailability(w, 1).overFesta).toBe(false);
     expect(applyAction(w, 1, { type: 'special', ability: 'overFesta', cards: [card(0)] }).ok).toBe(false);
 

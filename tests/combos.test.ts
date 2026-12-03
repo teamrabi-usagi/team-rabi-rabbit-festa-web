@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beats, describeCombo, interpretCombo } from '../src/shared/rules/combos.js';
+import { MAX_LEAD_SIZE, WILD_SINGLE, beats, describeCombo, interpretCombo } from '../src/shared/rules/combos.js';
 import { cardStar } from '../src/shared/rules/cards.js';
 import { card } from './cardHelpers.js';
 
@@ -30,17 +30,26 @@ describe('組の判定', () => {
 });
 
 describe('ワイルド', () => {
-  it('ワイルド1枚出しは★0', () => {
-    const [c] = interpretCombo([], true);
-    expect(c).toMatchObject({ kind: 'single', strength: 0, low: null, wild: true });
-    expect(describeCombo(c!)).toContain('★0');
+  it('ワイルド1枚だけは出せない（ワイルド自体が一番上の数字になるため）', () => {
+    expect(interpretCombo([], true)).toEqual([]);
+    expect(describeCombo(WILD_SINGLE)).toContain('★0');
   });
 
-  it('5+ワイルドは 5のペア／4-5の階段／5-6の階段 のどれにもなれる。強さは5の★', () => {
+  it('5+ワイルドは 5のペア／4-5の階段 になれるが、5-6の階段（ワイルドが一番上）にはなれない。強さは5の★', () => {
     const opts = interpretCombo([card(5, 2)], true);
     const kinds = opts.map((c) => `${c.kind}:${c.low}-${c.top}`).sort();
-    expect(kinds).toEqual(['same:5-5', 'stairs:4-5', 'stairs:5-6']);
+    expect(kinds).toEqual(['same:5-5', 'stairs:4-5']);
     for (const c of opts) expect(c.strength).toBe(cardStar(card(5, 2)));
+  });
+
+  it('ワイルドが階段の一番上の数字になる組は出せない（5-6+ワイルド → 4-5-6 のみ、7の代わりにはならない）', () => {
+    const opts = interpretCombo([card(5), card(6)], true);
+    expect(opts).toHaveLength(1);
+    expect(opts[0]).toMatchObject({ kind: 'stairs', low: 4, top: 6, wildAs: 4 });
+    expect(opts.some((c) => c.wildAs === c.top)).toBe(false);
+    // 11-12+ワイルドは 10-11-12 だけ。0-1+ワイルドは 2 の代わりにできないので出せない
+    expect(interpretCombo([card(11), card(12)], true).map((c) => c.low)).toEqual([10]);
+    expect(interpretCombo([card(0), card(1)], true)).toEqual([]);
   });
 
   it('5と7の間をワイルドで埋めて5-6-7の階段', () => {
@@ -49,13 +58,41 @@ describe('ワイルド', () => {
     expect(opts[0]).toMatchObject({ kind: 'stairs', low: 5, top: 7, wildAs: 6 });
   });
 
-  it('0や12の外にははみ出さない', () => {
+  it('0や12の外にははみ出さない（0+ワイルドはワイルドが一番上になるので階段にならない）', () => {
     expect(interpretCombo([card(12)], true).filter((c) => c.kind === 'stairs').map((c) => c.low)).toEqual([11]);
-    expect(interpretCombo([card(0)], true).filter((c) => c.kind === 'stairs').map((c) => c.low)).toEqual([0]);
+    expect(interpretCombo([card(0)], true).filter((c) => c.kind === 'stairs')).toEqual([]);
   });
 
   it('ペア+ワイルドで3枚', () => {
     expect(interpretCombo([card(9, 0), card(9, 1)], true).map((c) => c.kind)).toEqual(['same']);
+  });
+});
+
+describe('4枚以上の組（オーバーフェスタで4枚以上になった場に合わせるときだけ）', () => {
+  it('ふだん（何もない場への切り出し）は3枚まで', () => {
+    expect(MAX_LEAD_SIZE).toBe(3);
+    expect(interpretCombo([card(3), card(4), card(5), card(6)], false)).toEqual([]);
+    expect(interpretCombo([card(8, 0), card(8, 1), card(8, 2), card(8, 3)], false)).toEqual([]);
+  });
+
+  it('maxSize を場の枚数にすると、その枚数までの階段・同じ数字が成り立つ', () => {
+    expect(interpretCombo([card(3), card(4), card(5), card(6)], false, 4)[0]).toMatchObject({ kind: 'stairs', size: 4, low: 3, top: 6 });
+    const seven = [6, 7, 8, 9, 10, 11, 12].map((v) => card(v));
+    expect(interpretCombo(seven, false, 7)[0]).toMatchObject({ kind: 'stairs', size: 7, low: 6, top: 12, strength: cardStar(card(6)) });
+    expect(interpretCombo(seven, false, 6)).toEqual([]);
+    const six12 = [0, 1, 2, 3, 4, 5].map((k) => card(12, k));
+    expect(interpretCombo(six12, false, 6)[0]).toMatchObject({ kind: 'same', size: 6, low: 12, strength: cardStar(card(12, 0)) });
+    // 連番でない・数字が混ざる組は何枚でも成り立たない
+    expect(interpretCombo([card(3), card(4), card(6), card(7)], false, 4)).toEqual([]);
+    expect(interpretCombo([card(8, 0), card(8, 1), card(8, 2), card(9, 0)], false, 4)).toEqual([]);
+  });
+
+  it('4枚以上の組にもワイルドを1枚使える（一番上の数字の代わりにはならない）', () => {
+    const opts = interpretCombo([card(3), card(5), card(6)], true, 4);
+    expect(opts.map((c) => `${c.low}-${c.top}:${c.wildAs}`)).toEqual(['3-6:4']);
+    // 3-4-5-6 + ワイルドで 7 の代わりはできない（2 の代わりならよい）
+    expect(interpretCombo([card(3), card(4), card(5), card(6)], true, 5).map((c) => `${c.low}-${c.top}:${c.wildAs}`)).toEqual(['2-6:2']);
+    expect(interpretCombo([card(9, 0), card(9, 1), card(9, 2)], true, 4)[0]).toMatchObject({ kind: 'same', size: 4, wildAs: 9 });
   });
 });
 

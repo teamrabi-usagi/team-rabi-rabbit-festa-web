@@ -1,7 +1,9 @@
 /**
  * 組の判定と強さ比較。
  * - 1枚出し / 階段（数字が連続した2〜3枚）/ 同じ数字（2枚か3枚）。
- * - 強さは出したカードの中で一番高い★。ワイルドを含む組はワイルド以外の★の最大値。ワイルド1枚出しは★0。
+ * - オーバーフェスタで4枚以上になった場に合わせて出すときだけ、4枚以上の階段・同じ数字も出せる（maxSize で指定）。
+ * - 強さは出したカードの中で一番高い★。ワイルドを含む組はワイルド以外の★の最大値。
+ * - ワイルドは組の「一番上の数字」の代わりにはなれない（階段の一番上には置けない・ワイルド1枚だけでは出せない）。
  * - 同じ型・同じ枚数で、★の最大値が場より高い（革命中は低い）ものだけ出せる。
  */
 
@@ -32,6 +34,15 @@ export interface ComboShape {
   readonly strength: number;
 }
 
+/** 何もない場に出せる枚数の上限（場に合わせて出すときは場の枚数まで）。 */
+export const MAX_LEAD_SIZE = 3;
+
+/**
+ * ワイルド1枚出し（★0）。ルール上は出せない（ワイルドは一番上の数字の代わりになれない）。
+ * specialInHand=true で詰まないようにするときだけエンジンが使う。
+ */
+export const WILD_SINGLE: Combo = { kind: 'single', size: 1, strength: 0, low: null, top: null, wildAs: null, wild: true };
+
 export const KIND_LABELS: Readonly<Record<ComboKind, string>> = {
   single: '1枚出し',
   stairs: '階段',
@@ -40,19 +51,20 @@ export const KIND_LABELS: Readonly<Record<ComboKind, string>> = {
 
 /**
  * 出そうとしているカード（通常カード + ワイルドを使うか）から、成り立つ組の解釈をすべて返す。
- * 成り立たなければ空配列。ワイルドを含むと複数の解釈がありうる（例：5+ワイルド → 5のペア／4-5／5-6）。
+ * 成り立たなければ空配列。ワイルドを含むと複数の解釈がありうる（例：5+ワイルド → 5のペア／4-5の階段）。
+ * maxSize は一度に出せる枚数の上限（何もない場には3枚。場に合わせて出すときは場の枚数）。
  */
-export function interpretCombo(cards: readonly CardId[], wild: boolean): Combo[] {
+export function interpretCombo(cards: readonly CardId[], wild: boolean, maxSize: number = MAX_LEAD_SIZE): Combo[] {
   if (new Set(cards).size !== cards.length) {
     return [];
   }
   const total = cards.length + (wild ? 1 : 0);
-  if (total < 1 || total > 3) {
+  if (total < 1 || total > Math.max(MAX_LEAD_SIZE, maxSize)) {
     return [];
   }
   if (cards.length === 0) {
-    // ワイルド1枚出し（★0）
-    return [{ kind: 'single', size: 1, strength: 0, low: null, top: null, wildAs: null, wild: true }];
+    // ワイルド1枚だけは、ワイルド自体が一番上の数字になるので出せない
+    return [];
   }
   const nums = cards.map(cardNumber);
   const strength = Math.max(...cards.map(cardStar));
@@ -89,7 +101,8 @@ export function interpretCombo(cards: readonly CardId[], wild: boolean): Combo[]
             missing = v;
           }
         }
-        if (missing !== null) {
+        // ワイルドは一番上の数字の代わりにはなれない
+        if (missing !== null && missing !== top) {
           out.push({ kind: 'stairs', size: total, strength, low, top, wildAs: missing, wild: true });
         }
       }
