@@ -4,7 +4,7 @@
  */
 
 import type { Ability, CardId, RuleOptions } from '../types.js';
-import type { FieldState, LogEntry, Phase, RoundResult } from './state.js';
+import type { FieldState, LogEntry, Phase, RabbitEightDeclaration, RoundResult } from './state.js';
 import type { GameState } from './state.js';
 import { handCount } from './engine.js';
 
@@ -46,6 +46,8 @@ export interface PlayerView {
   readonly log: readonly LogEntry[];
   readonly lastRound: RoundResult | null;
   readonly loser: number | null;
+  /** このラウンドで最後にあったラビット8の宣言（公開された手札を含む）。 */
+  readonly lastRabbitEight: RabbitEightDeclaration | null;
   readonly version: number;
 }
 
@@ -85,6 +87,7 @@ export function toPlayerView(state: GameState, viewer: number): PlayerView {
     log: state.log,
     lastRound: state.lastRound,
     loser: state.loser,
+    lastRabbitEight: state.lastRabbitEight,
     version: state.version,
   };
 }

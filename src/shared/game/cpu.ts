@@ -12,7 +12,7 @@ import type { Ability, CardId, Rng } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
-import { canFesta, canKiri, handCount, overFestaOptions, playOptions, type Action } from './engine.js';
+import { canFesta, canKiri, handCount, overFestaOptions, playOptions, rabbitEightMatch, type Action } from './engine.js';
 import type { GameState, PlayerState } from './state.js';
 
 /** 手札の中の特殊カード（ワイルドとして扱う）を表す印。 */
@@ -506,6 +506,10 @@ export function decideCpuAction(state: GameState, playerIndex: number, rng: Rng 
   if (p === undefined) {
     throw new Error(`decideCpuAction(): no player ${playerIndex}`);
   }
+  // ラビット8がそろっていれば、すぐ宣言して上がる
+  if (rabbitEightMatch(state, playerIndex) !== null) {
+    return { type: 'rabbitEight' };
+  }
   if (state.phase === 'build') {
     return decideBuild(state, p, rng);
   }
@@ -536,4 +540,21 @@ export function fallbackAction(state: GameState, playerIndex: number): Action {
 }
 
 /** テスト用に内部の評価関数を公開する。 */
+/**
+ * ラビット8を今すぐ宣言するCPU（いなければ null）。CPUはそろった時点ですぐ宣言する。
+ * 同時に2人以上が宣言できるときは、席順（今の手番の人から時計回り）で先の人から。
+ * 人間のプレイヤーは画面のボタンで自分から宣言するので、ここでは見ない。
+ */
+export function cpuRabbitEightDeclarer(state: GameState): number | null {
+  const n = state.players.length;
+  for (let k = 0; k < n; k++) {
+    const i = (state.turn + k) % n;
+    const p = state.players[i];
+    if (p !== undefined && p.isCpu && rabbitEightMatch(state, i) !== null) {
+      return i;
+    }
+  }
+  return null;
+}
+
 export const __cpuInternals = { dp, hv, SP };

@@ -8,7 +8,7 @@ import { ABILITY_LABELS } from '../../shared/types.js';
 import { cardNumber, cardStar, KIRI_STAR_LIMIT } from '../../shared/rules/cards.js';
 import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
-import type { AbilityAvailability, OverFestaOptions } from '../../shared/game/engine.js';
+import type { AbilityAvailability, OverFestaOptions, RabbitEightMatch } from '../../shared/game/engine.js';
 import type { FieldState, LogEntry } from '../../shared/game/state.js';
 import { cardBackSvg, cardFaceSvg, specialCardSvg, wildFaceSvg } from './cardArt.js';
 import type { Speed } from './settings.js';
@@ -23,6 +23,8 @@ export interface UiState {
   flash: string | null;
   speed: Speed;
   skipping: boolean;
+  /** 演出を見終えたラビット8の宣言（RabbitEightDeclaration.seq）。 */
+  rabbitShown: number;
 }
 
 export interface Controls {
@@ -42,6 +44,8 @@ export interface Controls {
   readonly canPass: boolean;
   readonly passDraw: { readonly deck: boolean; readonly discard: boolean; readonly none: boolean };
   readonly anyPlay: boolean;
+  /** あなたが今ラビット8を宣言できるなら、その成り立ち方（手番・フェーズに関係なく）。 */
+  readonly rabbitEight: RabbitEightMatch | null;
 }
 
 const PLAYER_COLORS = ['#e67e22', '#3498db', '#9b59b6', '#16a085', '#c0392b'];
@@ -321,6 +325,38 @@ function passDialog(v: PlayerView, c: Controls): string {
   );
 }
 
+/** ラビット8のボタン（宣言できるときだけ。手番・フェーズに関係なく押せる）。 */
+function rabbitEightButton(v: PlayerView, c: Controls): string {
+  const m = c.rabbitEight;
+  if (m === null) return '';
+  const need = v.options.rabbitEightCount;
+  const shape = m.kind === 'same' ? `${m.low}が${m.wild ? `${need - 1}枚＋ワイルド` : `${need}枚以上`}` : `${m.low}〜${m.top}の連番${m.wild ? '（ワイルドで埋める）' : ''}`;
+  return `<button class="rabbit8-btn" data-act="rabbit8" data-testid="rabbit8-btn" title="いつでも宣言して上がれます">🐰 ラビット8！<small>${shape}</small></button>`;
+}
+
+/** まだ演出を見ていないラビット8の宣言があるか。 */
+export function pendingRabbitEight(v: PlayerView, ui: UiState): boolean {
+  return v.lastRabbitEight !== null && v.lastRabbitEight.seq !== ui.rabbitShown;
+}
+
+function rabbitEightDialog(v: PlayerView): string {
+  const d = v.lastRabbitEight;
+  if (d === null) return '';
+  const who = v.players[d.player];
+  const inShape = (id: CardId): boolean => (d.kind === 'same' ? cardNumber(id) === d.low : cardNumber(id) >= d.low && cardNumber(id) <= d.top);
+  const n = d.kind === 'same' ? d.cards.filter(inShape).length + (d.wild ? 1 : 0) : d.top - d.low + 1;
+  const shape = d.kind === 'same' ? `${d.low}が${n}枚` : `${d.low}〜${d.top}の${n}枚の連番`;
+  const cards = d.cards.map((id) => `<div class="card r8-card ${inShape(id) ? 'hit' : ''}">${cardFaceSvg(id)}</div>`).join('');
+  const wild = d.wild ? `<div class="card r8-card hit">${wildFaceSvg(d.wildAs)}</div>` : '';
+  return `<div class="overlay r8-overlay"><div class="modal r8-dialog" data-testid="rabbit8-dialog">
+      <div class="r8-burst">🐰</div>
+      <h2 class="r8-title">ラビット8！</h2>
+      <p class="big-msg"><b style="color:${PLAYER_COLORS[d.player % 5]}">${who ? esc(who.name) : ''}</b> が手札を公開して上がり！（${shape}${d.wild ? `・ワイルドを${d.wildAs}の代わりに` : ''}）</p>
+      <div class="r8-cards">${cards}${wild}</div>
+      <div class="action-row"><button class="primary" data-act="rabbit8-close" data-testid="rabbit8-close">OK</button></div>
+    </div></div>`;
+}
+
 function modal(inner: string, cls: string): string {
   return `<div class="overlay"><div class="modal ${cls}">${inner}</div></div>`;
 }
@@ -375,7 +411,8 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   const phaseLabel = v.phase === 'build' ? '手札構築フェーズ' : v.phase === 'play' ? '大富豪フェーズ' : v.phase === 'roundEnd' ? 'ラウンド終了' : 'ゲーム終了';
   const controls = v.phase === 'build' ? buildControls(v, ui, c) : v.phase === 'play' ? playControls(v, ui, c) : '';
   let dialog = '';
-  if (v.phase === 'roundEnd') dialog = roundResultDialog(v);
+  if (pendingRabbitEight(v, ui)) dialog = rabbitEightDialog(v);
+  else if (v.phase === 'roundEnd') dialog = roundResultDialog(v);
   else if (v.phase === 'gameOver') dialog = gameOverDialog(v);
   else if (ui.dialog === 'special') dialog = specialDialog(v, c);
   else if (ui.dialog === 'pass') dialog = passDialog(v, c);
@@ -401,6 +438,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
         <div class="pname">${esc(me.name)} ${v.parent === me.index ? '<span class="tag parent">親</span>' : ''} ${c.myTurn ? '<span class="tag turn-tag">あなたの番</span>' : ''}</div>
         <div>${hearts(me.lives, v.options.startingLives)} 手札 <b>${me.handCount}</b>枚 ${statusOf(v, me)}</div>
         ${mySpecial(v, me, c, ui)}
+        ${rabbitEightButton(v, c)}
       </div>
       <div class="me-main">
         <div class="controls">${controls}${ui.flash ? `<div class="flash">${esc(ui.flash)}</div>` : ''}</div>

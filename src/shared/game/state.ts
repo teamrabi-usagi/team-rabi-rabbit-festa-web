@@ -45,7 +45,23 @@ export interface FieldState {
   owner: number;
 }
 
-export type LogKind = 'info' | 'build' | 'play' | 'festa' | 'special' | 'pass' | 'flow' | 'out' | 'round' | 'game';
+export type LogKind = 'info' | 'build' | 'play' | 'festa' | 'special' | 'pass' | 'flow' | 'out' | 'round' | 'game' | 'rabbit8';
+
+/** ラビット8の宣言（公開した手札）。 */
+export interface RabbitEightDeclaration {
+  /** 宣言のログの seq（画面の演出を一度だけ出す目印）。 */
+  readonly seq: number;
+  readonly player: number;
+  /** 公開した手札（通常カード）。 */
+  readonly cards: readonly CardId[];
+  readonly kind: 'same' | 'straight';
+  readonly low: number;
+  readonly top: number;
+  /** 特殊カードをワイルドとして数えたか。 */
+  readonly wild: boolean;
+  /** ワイルドが代わりをした数字（使わないなら null）。 */
+  readonly wildAs: number | null;
+}
 
 export interface LogEntry {
   readonly seq: number;
@@ -94,6 +110,8 @@ export interface GameState {
   lastRound: RoundResult | null;
   /** ゲームの負け（ライフが0になった人）。 */
   loser: number | null;
+  /** このラウンドで最後にあったラビット8の宣言。 */
+  lastRabbitEight: RabbitEightDeclaration | null;
   /** 状態が変わるたびに増える番号（UIの再描画判定用）。 */
   version: number;
 }

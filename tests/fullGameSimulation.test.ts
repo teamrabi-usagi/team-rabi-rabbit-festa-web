@@ -65,6 +65,31 @@ describe('CPUが同じ数字の場へのフェスタを使う', () => {
   }, 60_000);
 });
 
+describe('ラビット8（CPUはそろったらすぐ宣言する）', () => {
+  it('必要な枚数を少なくすると、手番以外・手札構築中の宣言も含めて最後まで止まらずに終わる', () => {
+    for (const rules of [{ rabbitEightCount: 4 }, { rabbitEightCount: 4, rabbitEightStraight: true }, { rabbitEightCount: 5, rabbitEightWild: false }]) {
+      let declared = 0;
+      for (const n of [3, 4, 5]) {
+        for (let seed = 1; seed <= 20; seed++) {
+          const { state, stats } = runCpuGame(n, seed * 13 + n, { ...DEFAULT_RULES, ...rules });
+          expect(state.phase).toBe('gameOver');
+          declared += stats.rabbitEight;
+        }
+      }
+      expect(declared).toBeGreaterThan(0);
+      console.log(`ラビット8 ${JSON.stringify(rules)}：${declared}回（60ゲーム）`);
+    }
+  }, 120_000);
+
+  it('既定（8枚）でのラビット8の回数（3〜5人・各100ゲーム）', () => {
+    let declared = 0;
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= 100; seed++) declared += runCpuGame(n, seed * 7919 + n).stats.rabbitEight;
+    }
+    console.log(`既定のラビット8：${declared}回（300ゲーム）`);
+  }, 120_000);
+});
+
 describe('CPUが4枚以上になった場に同じ枚数の組を出す', () => {
   it('3〜5人の既定ルールで、オーバーフェスタで4枚以上になった場を同じ枚数の組で上回ることがある', () => {
     let bigPlays = 0;

@@ -638,3 +638,133 @@ button.card:hover:not(:disabled) {
 .card.gallery-card {
   width: 170px;
 }
+
+/* ---------------- ラビット8 ---------------- */
+.rabbit8-btn {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(135deg, #ff4081, #ff9100 55%, #ffd740);
+  border: 3px solid #fff3e0;
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px #ff4081, 0 6px 18px rgba(255, 64, 129, 0.5);
+  cursor: pointer;
+  animation: r8-glow 1s ease-in-out infinite;
+}
+.rabbit8-btn small {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+@keyframes r8-glow {
+  50% {
+    box-shadow: 0 0 0 4px #ffd740, 0 0 30px #ff4081;
+    filter: brightness(1.12);
+  }
+}
+.r8-overlay {
+  background: radial-gradient(circle, rgba(255, 64, 129, 0.45), rgba(0, 0, 0, 0.7) 70%);
+  z-index: 20;
+}
+.r8-dialog {
+  text-align: center;
+  border: 4px solid #ffd740;
+  animation: r8-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.r8-burst {
+  font-size: 3rem;
+  animation: r8-hop 0.8s ease-in-out infinite;
+}
+.r8-title {
+  font-size: 2.4rem;
+  margin: 0 0 6px;
+  color: #ff4081;
+  letter-spacing: 0.1em;
+  text-shadow: 2px 2px 0 #ffd740, 4px 4px 0 rgba(0, 0, 0, 0.15);
+}
+.r8-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+.r8-card {
+  width: 64px;
+  opacity: 0.55;
+  animation: r8-deal 0.5s ease-out both;
+}
+.r8-card.hit {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px #ffd740);
+}
+.r8-card:nth-child(1) {
+  animation-delay: 0.00s;
+}
+.r8-card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.r8-card:nth-child(3) {
+  animation-delay: 0.10s;
+}
+.r8-card:nth-child(4) {
+  animation-delay: 0.15s;
+}
+.r8-card:nth-child(5) {
+  animation-delay: 0.20s;
+}
+.r8-card:nth-child(6) {
+  animation-delay: 0.25s;
+}
+.r8-card:nth-child(7) {
+  animation-delay: 0.30s;
+}
+.r8-card:nth-child(8) {
+  animation-delay: 0.35s;
+}
+.r8-card:nth-child(9) {
+  animation-delay: 0.40s;
+}
+.r8-card:nth-child(10) {
+  animation-delay: 0.45s;
+}
+.r8-card:nth-child(11) {
+  animation-delay: 0.50s;
+}
+.r8-card:nth-child(12) {
+  animation-delay: 0.55s;
+}
+.r8-card:nth-child(13) {
+  animation-delay: 0.60s;
+}
+.r8-card:nth-child(14) {
+  animation-delay: 0.65s;
+}
+@keyframes r8-pop {
+  from {
+    transform: scale(0.4) rotate(-6deg);
+    opacity: 0;
+  }
+}
+@keyframes r8-hop {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes r8-deal {
+  from {
+    transform: translateY(-30px) rotate(-12deg);
+    opacity: 0;
+  }
+}
+.log li.log-rabbit8 {
+  background: linear-gradient(90deg, #ffe0ec, #fff3c4);
+  font-weight: 900;
+  color: #c2185b;
+}

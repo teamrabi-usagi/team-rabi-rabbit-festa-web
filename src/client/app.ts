@@ -12,15 +12,16 @@ import {
   festaKind,
   overFestaOptions,
   playOptions,
+  rabbitEightMatch,
   startNextRound,
   type Action,
 } from '../shared/game/engine.js';
-import { decideCpuAction, fallbackAction } from '../shared/game/cpu.js';
+import { cpuRabbitEightDeclarer, decideCpuAction, fallbackAction } from '../shared/game/cpu.js';
 import type { GameState } from '../shared/game/state.js';
 import { toPlayerView } from '../shared/game/view.js';
 import { seededRng } from '../shared/rules/rng.js';
 import { MAX_LEAD_SIZE } from '../shared/rules/combos.js';
-import { renderGame, type Controls, type UiState } from './ui/gameView.js';
+import { pendingRabbitEight, renderGame, type Controls, type UiState } from './ui/gameView.js';
 import { CPU_NAMES, SPEED_MS, type AppSettings, type Speed } from './ui/settings.js';
 
 const HUMAN = 0;
@@ -39,7 +40,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       rng,
     );
   let state = makeState();
-  const ui: UiState = { selected: [], fromDiscard: 0, wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false };
+  const ui: UiState = { selected: [], fromDiscard: 0, wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1 };
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   // デバッグ・確認用（Playwright などから状態を読む）
@@ -101,6 +102,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         deck: passOk && rule !== 'none' && state.deck.length > 0,
         discard: passOk && rule !== 'none' && state.discard.length > 0,
       },
+      rabbitEight: rabbitEightMatch(state, HUMAN),
       anyPlay: myTurn && state.phase === 'play' ? hasAnyPlay() : false,
     };
   }
@@ -129,6 +131,10 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
   }
 
   function afterChange(): void {
+    // ラビット8：そろったCPUは手番に関係なくすぐ宣言する（席順で先の人から）
+    for (let who = cpuRabbitEightDeclarer(state); who !== null; who = cpuRabbitEightDeclarer(state)) {
+      if (!applyAction(state, who, { type: 'rabbitEight' }, rng).ok) break;
+    }
     if (isMyTurn() || state.phase === 'roundEnd' || state.phase === 'gameOver') {
       ui.skipping = false;
     }
@@ -139,10 +145,24 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
   function schedule(): void {
     if (timer !== null) clearTimeout(timer);
     timer = null;
+    // ラビット8の演出中はCPUを止める（OK を押すか、しばらくすると閉じる）
+    if (pendingRabbitEight(toPlayerView(state, HUMAN), ui)) {
+      const seq = state.lastRabbitEight?.seq ?? -1;
+      timer = setTimeout(() => {
+        timer = null;
+        if (state.lastRabbitEight?.seq === seq) closeRabbitEight();
+      }, ui.skipping ? 1200 : 4000);
+      return;
+    }
     if (state.phase !== 'build' && state.phase !== 'play') return;
     const p = state.players[state.turn];
     if (p === undefined || !p.isCpu) return;
     timer = setTimeout(cpuStep, ui.skipping ? 0 : SPEED_MS[ui.speed]);
+  }
+
+  function closeRabbitEight(): void {
+    ui.rabbitShown = state.lastRabbitEight?.seq ?? -1;
+    afterChange();
   }
 
   function cpuStep(): void {
@@ -180,6 +200,12 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         render();
         return;
       }
+      case 'rabbit8':
+        human({ type: 'rabbitEight' });
+        return;
+      case 'rabbit8-close':
+        closeRabbitEight();
+        return;
       case 'clear-sel':
         ui.selected = [];
         render();

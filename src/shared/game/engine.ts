@@ -7,7 +7,7 @@ import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
 import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, shuffleInPlace } from '../rules/cards.js';
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
-import type { FieldCard, FieldState, GameState, LogKind, PlayerState } from './state.js';
+import type { FieldCard, FieldState, GameState, LogKind, PlayerState, RabbitEightDeclaration } from './state.js';
 
 export type DrawSource = 'none' | 'deck' | 'discard';
 
@@ -24,7 +24,9 @@ export type Action =
   | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild'>; readonly cards?: readonly CardId[] }
   | { readonly type: 'pass'; readonly draw?: DrawSource }
   /** passDraw='swap' のとき、引いた後に捨てる1枚。 */
-  | { readonly type: 'swapDiscard'; readonly card: CardId };
+  | { readonly type: 'swapDiscard'; readonly card: CardId }
+  /** ラビット8を宣言して上がる。自分の手番でなくても、手札構築フェーズ中でもよい。 */
+  | { readonly type: 'rabbitEight' };
 
 interface Failure {
   readonly ok: false;
@@ -83,6 +85,7 @@ export function createGame(setup: readonly PlayerSetup[], options: RuleOptions =
     log: [],
     lastRound: null,
     loser: null,
+    lastRabbitEight: null,
     version: 0,
   };
   log(state, null, 'game', `ゲーム開始（${players.length}人・ライフ${options.startingLives}）`);
@@ -112,6 +115,7 @@ function startRound(state: GameState, rng: Rng): void {
   state.pendingSwap = false;
   state.finishOrder = [];
   state.leader = null;
+  state.lastRabbitEight = null;
   state.phase = 'build';
   state.turn = state.parent;
   log(state, null, 'round', `第${state.roundNo}ラウンド開始。親は${name(state, state.parent)}`);
@@ -417,6 +421,10 @@ export function applyAction(state: GameState, playerIndex: number, action: Actio
   if (p === undefined) {
     return fail('bad_player', 'プレイヤーが見つかりません');
   }
+  if (action.type === 'rabbitEight') {
+    // ラビット8は手番に関係なく宣言できる
+    return doRabbitEight(state, p, rng);
+  }
   if (state.turn !== playerIndex) {
     return fail('not_your_turn', 'あなたの手番ではありません');
   }
@@ -471,16 +479,29 @@ function doBuild(state: GameState, p: PlayerState, discard: readonly CardId[], f
     const src = fromDiscard === 0 ? `山札から${k}枚` : fromDiscard === k ? `捨て札の山から${k}枚` : `捨て札の山から${fromDiscard}枚・山札から${k - fromDiscard}枚`;
     log(state, p.index, 'build', `${p.name}：${k}枚捨てて、${src}引いた`);
   }
-  if (state.players.every((q) => q.built)) {
-    state.phase = 'play';
-    state.leader = Math.floor(rng() * state.players.length);
-    state.turn = state.leader;
-    log(state, null, 'info', `大富豪フェーズ開始。最初に出すのは${p.index === state.leader ? p.name : name(state, state.leader)}`);
-  } else {
-    state.turn = (p.index + 1) % state.players.length;
-  }
+  advanceBuild(state, p.index, rng);
   bump(state);
   return OK;
+}
+
+/** 手札構築で次の人へ（ラビット8で上がった人は構築を終えた扱いで飛ばす）。全員終えたら大富豪フェーズへ。 */
+function advanceBuild(state: GameState, from: number, rng: Rng): void {
+  const n = state.players.length;
+  if (state.players.every((q) => q.built)) {
+    state.phase = 'play';
+    const pick = Math.floor(rng() * n);
+    state.leader = (state.players[pick] as PlayerState).out ? nextActive(state, pick) : pick;
+    state.turn = state.leader;
+    log(state, null, 'info', `大富豪フェーズ開始。最初に出すのは${name(state, state.leader)}`);
+    return;
+  }
+  for (let k = 1; k <= n; k++) {
+    const q = (from + k) % n;
+    if (!(state.players[q] as PlayerState).built) {
+      state.turn = q;
+      return;
+    }
+  }
 }
 
 function requirePlayTurn(state: GameState, p: PlayerState): Failure | null {
@@ -687,6 +708,104 @@ function doSwapDiscard(state: GameState, p: PlayerState, card: CardId): EngineRe
   state.pendingSwap = false;
   log(state, p.index, 'pass', `${p.name}：${cardLabel(card)}を捨て札の山に置いた`);
   advanceAfterPass(state, p);
+  bump(state);
+  return OK;
+}
+
+// ---------------------------------------------------------------- ラビット8
+
+/** ラビット8の成り立ち方。 */
+export interface RabbitEightMatch {
+  readonly kind: 'same' | 'straight';
+  /** 同じ数字ならその数字、連番なら一番下の数字。 */
+  readonly low: number;
+  /** 同じ数字ならその数字、連番なら一番上の数字。 */
+  readonly top: number;
+  /** 手元の特殊カードをワイルドとして数えるか。 */
+  readonly wild: boolean;
+  /** ワイルドが代わりをする数字（使わないなら null）。 */
+  readonly wildAs: number | null;
+}
+
+/**
+ * ラビット8を宣言できるなら、その成り立ち方を返す（できなければ null）。
+ * 手札の通常カードに、同じ数字が rabbitEightCount 枚以上ある（rabbitEightStraight=true なら、rabbitEightCount 枚の連番でもよい）。
+ * rabbitEightWild=true なら、手元の未使用の特殊カード（ワイルドを選べる設定のとき）を1枚分に数えてよい。
+ * ワイルドを使わずに成り立つなら、そちらを選ぶ。手番やフェーズ（手札構築・大富豪）、革命・場の状況には関係ない。
+ */
+export function rabbitEightMatch(state: GameState, playerIndex: number): RabbitEightMatch | null {
+  const p = state.players[playerIndex];
+  if ((state.phase !== 'build' && state.phase !== 'play') || p === undefined || p.out) {
+    return null;
+  }
+  const { rabbitEightCount: need, rabbitEightStraight: straightOk, rabbitEightWild, rabbitEightWildTop } = state.options;
+  const count = new Map<number, number>();
+  for (const id of p.hand) {
+    count.set(cardNumber(id), (count.get(cardNumber(id)) ?? 0) + 1);
+  }
+  const wildOk = rabbitEightWild && canUseAbility(state, p, 'wild');
+  for (const useWild of wildOk ? [false, true] : [false]) {
+    const extra = useWild ? 1 : 0;
+    // 同じ数字（数字が大きい方を優先）
+    for (let v = MAX_NUMBER; v >= MIN_NUMBER; v--) {
+      if ((count.get(v) ?? 0) + extra >= need && (count.get(v) ?? 0) >= 1) {
+        return { kind: 'same', low: v, top: v, wild: useWild && (count.get(v) ?? 0) < need, wildAs: useWild && (count.get(v) ?? 0) < need ? v : null };
+      }
+    }
+    if (!straightOk) {
+      continue;
+    }
+    // 連番（13 の次は 1 に戻らない。一番上が大きい方を優先）
+    for (let low = MAX_NUMBER - need + 1; low >= MIN_NUMBER; low--) {
+      const top = low + need - 1;
+      const missing: number[] = [];
+      for (let v = low; v <= top; v++) {
+        if ((count.get(v) ?? 0) === 0) missing.push(v);
+      }
+      if (missing.length === 0) {
+        return { kind: 'straight', low, top, wild: false, wildAs: null };
+      }
+      if (useWild && missing.length === 1 && (rabbitEightWildTop || missing[0] !== top)) {
+        return { kind: 'straight', low, top, wild: true, wildAs: missing[0] as number };
+      }
+    }
+  }
+  return null;
+}
+
+/** ラビット8：手札を全部公開して、その時点で上がる（手札は除外する）。 */
+function doRabbitEight(state: GameState, p: PlayerState, rng: Rng): EngineResult {
+  const m = rabbitEightMatch(state, p.index);
+  if (m === null) {
+    const need = state.options.rabbitEightCount;
+    return fail('cannot_rabbit_eight', `ラビット8は、手札に同じ数字が${need}枚以上${state.options.rabbitEightStraight ? `か${need}枚の連番` : ''}あるときだけ宣言できます`);
+  }
+  const wasTurn = state.turn === p.index;
+  const cards = [...p.hand].sort((a, b) => a - b);
+  if (m.wild) {
+    useSpecial(p, 'wild');
+  }
+  state.removed.push(...p.hand);
+  p.hand = [];
+  const n = m.kind === 'same' ? cards.filter((id) => cardNumber(id) === m.low).length + (m.wild ? 1 : 0) : 0;
+  const shape = m.kind === 'same' ? `${m.low}が${n}枚` : `${m.low}〜${m.top}の連番`;
+  log(state, p.index, 'rabbit8', `${p.name}：ラビット8！（${shape}${m.wild ? `・ワイルドを${m.wildAs}の代わりに` : ''}） 手札を公開：${cards.map(cardLabel).join(' ')}`);
+  const decl: RabbitEightDeclaration = { seq: state.log.length - 1, player: p.index, cards, kind: m.kind, low: m.low, top: m.top, wild: m.wild, wildAs: m.wildAs };
+  state.lastRabbitEight = decl;
+  goOut(state, p);
+  if (checkRoundEnd(state)) {
+    return OK;
+  }
+  if (state.phase === 'build') {
+    p.built = true;
+    if (wasTurn || state.players.every((q) => q.built)) {
+      advanceBuild(state, p.index, rng);
+    }
+  } else if (wasTurn) {
+    state.pendingSwap = false;
+    state.continuing = false;
+    advanceAfterOut(state, p);
+  }
   bump(state);
   return OK;
 }

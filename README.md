@@ -15,6 +15,7 @@ npm run dev          # http://localhost:5173/ を開く
 - 設定は URL でも指定できる（例：`/?cpus=4&festaMax=4&passDraw=none&kiri=any&abilities=kiri,revolution&specialInHand=1&lives=3&speed=fast&seed=42&autostart=1`）。`seed` を付けると配札が毎回同じになる。`autostart=1` で開始画面をとばす。
 - `kiri` は8切りの条件：`single`（既定・場が1枚出しならどのカードにも）／`single-under-8`（旧・★49以下の1枚だけ）／`any`（旧・どの型の場にも）。
 - `festaRev` は革命中のフェスタの向き：`reverse`（既定・逆向き：階段は数字の小さい側、同じ数字は★の低いカード）／`normal`（ふだんと同じ向き）。
+- ラビット8の設定：`r8`（必要な枚数・既定8）／`r8wild=0`（特殊カードをワイルドとして数えない）／`r8straight=1`（連番でもよい）／`r8wildTop=0`（連番の一番上をワイルドで埋めない）。
 - カード一覧（デザイン確認）：`/?gallery=1`
 
 ## 構成
@@ -35,10 +36,10 @@ gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsco
 ## テスト
 
 ```bash
-npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い200回＋8切り・オーバーフェスタの使用確認45回＋同じ数字の場へのフェスタの使用確認90回＋4枚以上の場に同じ枚数の組を出す確認300回
+npm test             # ルールエンジンの単体テスト＋CPUだけで3・4・5人のゲームを各100回＋オプション違い200回＋8切り・オーバーフェスタの使用確認45回＋同じ数字の場へのフェスタの使用確認90回＋4枚以上の場に同じ枚数の組を出す確認300回＋ラビット8（必要枚数を減らした180ゲームと既定の300ゲーム）
 npm run typecheck
 ```
 
 ブラウザで最後まで遊ぶ確認（Playwright）：`npm run dev` を起動したまま `npm run screenshots`。`screenshots/` に各場面の画像ができる（引数：`node scripts/playthrough.mjs <URL> <CPU人数> <seed> <ファイル名の接頭辞>`）。
 
-4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 1〜7 の7枚の階段に 4〜10 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。フェスタの確認：`node scripts/festa-check.mjs <URL>`（ペアの場に同じ数字を足す・革命中のペアの場・階段に足す。`screenshots/18`〜`23`）。
+4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 1〜7 の7枚の階段に 4〜10 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。フェスタの確認：`node scripts/festa-check.mjs <URL>`（ペアの場に同じ数字を足す・革命中のペアの場・階段に足す。`screenshots/18`〜`23`）。ラビット8の確認：`node scripts/rabbit8-check.mjs <URL>`（CPUの手番中にあなたが宣言する・CPUが7枚＋ワイルドで宣言する。`screenshots/24`〜`26`）。

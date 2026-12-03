@@ -38,6 +38,12 @@ export function settingsFromQuery(query: string): AppSettings {
   if (fm !== null) partial.festaMaxField = Number(fm);
   const fr = q.get('festaRev');
   if (fr !== null) partial.festaRevolution = fr;
+  const r8 = q.get('r8');
+  if (r8 !== null) partial.rabbitEightCount = Number(r8);
+  for (const [key, opt] of [['r8straight', 'rabbitEightStraight'], ['r8wild', 'rabbitEightWild'], ['r8wildTop', 'rabbitEightWildTop']] as const) {
+    const x = q.get(key);
+    if (x !== null) partial[opt] = x === '1' || x === 'true';
+  }
   const pd = q.get('passDraw');
   if (pd !== null) partial.passDraw = pd;
   const kiri = q.get('kiri');
@@ -67,6 +73,10 @@ export function settingsToQuery(s: AppSettings): string {
   if (r.specialInHand !== DEFAULT_RULES.specialInHand) q.set('specialInHand', r.specialInHand ? '1' : '0');
   if (r.festaMaxField !== DEFAULT_RULES.festaMaxField) q.set('festaMax', String(r.festaMaxField));
   if (r.festaRevolution !== DEFAULT_RULES.festaRevolution) q.set('festaRev', r.festaRevolution);
+  if (r.rabbitEightCount !== DEFAULT_RULES.rabbitEightCount) q.set('r8', String(r.rabbitEightCount));
+  if (r.rabbitEightStraight !== DEFAULT_RULES.rabbitEightStraight) q.set('r8straight', r.rabbitEightStraight ? '1' : '0');
+  if (r.rabbitEightWild !== DEFAULT_RULES.rabbitEightWild) q.set('r8wild', r.rabbitEightWild ? '1' : '0');
+  if (r.rabbitEightWildTop !== DEFAULT_RULES.rabbitEightWildTop) q.set('r8wildTop', r.rabbitEightWildTop ? '1' : '0');
   if (r.passDraw !== DEFAULT_RULES.passDraw) q.set('passDraw', r.passDraw);
   if (r.kiriRule !== DEFAULT_RULES.kiriRule) q.set('kiri', r.kiriRule);
   if (r.allowedAbilities.length !== ALL_ABILITIES.length) q.set('abilities', r.allowedAbilities.length === 0 ? 'none' : r.allowedAbilities.join(','));

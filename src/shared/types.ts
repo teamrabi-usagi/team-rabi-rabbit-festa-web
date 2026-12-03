@@ -37,6 +37,14 @@ export interface RuleOptions {
   readonly festaMaxField: 3 | 4;
   /** 革命中にフェスタで足す向き。 */
   readonly festaRevolution: FestaRevolutionRule;
+  /** ラビット8に必要な枚数（同じ数字・連番）。 */
+  readonly rabbitEightCount: number;
+  /** ラビット8で、同じ数字だけでなく連番（数字が1ずつ続く必要枚数）も認めるか。 */
+  readonly rabbitEightStraight: boolean;
+  /** ラビット8で、手元の未使用の特殊カードをワイルドとして1枚分に数えるか。 */
+  readonly rabbitEightWild: boolean;
+  /** ラビット8の連番で、ワイルドが一番上の数字の代わりにもなれるか（false＝組と同じく一番上にはなれない）。 */
+  readonly rabbitEightWildTop: boolean;
   /** パス後の引き方。 */
   readonly passDraw: PassDrawRule;
   /** 8切りが使える場の条件。 */
@@ -55,6 +63,10 @@ export const DEFAULT_RULES: RuleOptions = {
   specialInHand: false,
   festaMaxField: 3,
   festaRevolution: 'reverse',
+  rabbitEightCount: 8,
+  rabbitEightStraight: false,
+  rabbitEightWild: true,
+  rabbitEightWildTop: true,
   passDraw: 'optional',
   kiriRule: 'single',
   allowedAbilities: ALL_ABILITIES,
@@ -72,6 +84,12 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   if (typeof partial.specialInHand === 'boolean') r.specialInHand = partial.specialInHand;
   if (partial.festaMaxField === 3 || partial.festaMaxField === 4) r.festaMaxField = partial.festaMaxField;
   if (partial.festaRevolution === 'reverse' || partial.festaRevolution === 'normal') r.festaRevolution = partial.festaRevolution;
+  if (typeof partial.rabbitEightCount === 'number' && Number.isInteger(partial.rabbitEightCount) && partial.rabbitEightCount >= 4 && partial.rabbitEightCount <= 12) {
+    r.rabbitEightCount = partial.rabbitEightCount;
+  }
+  if (typeof partial.rabbitEightStraight === 'boolean') r.rabbitEightStraight = partial.rabbitEightStraight;
+  if (typeof partial.rabbitEightWild === 'boolean') r.rabbitEightWild = partial.rabbitEightWild;
+  if (typeof partial.rabbitEightWildTop === 'boolean') r.rabbitEightWildTop = partial.rabbitEightWildTop;
   if (partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
   if (partial.kiriRule === 'single' || partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
   if (Array.isArray(partial.allowedAbilities)) {

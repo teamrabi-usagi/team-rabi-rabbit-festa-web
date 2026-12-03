@@ -1,5 +1,5 @@
 import { applyAction, createGame, startNextRound } from '../src/shared/game/engine.js';
-import { decideCpuAction } from '../src/shared/game/cpu.js';
+import { cpuRabbitEightDeclarer, decideCpuAction } from '../src/shared/game/cpu.js';
 import type { GameState } from '../src/shared/game/state.js';
 import type { RuleOptions } from '../src/shared/types.js';
 import { DEFAULT_RULES } from '../src/shared/types.js';
@@ -23,6 +23,8 @@ export interface SimStats {
   festaSame: number;
   /** そのうちペアの場に足して同じ数字3枚にした回数。 */
   festaPair: number;
+  /** ラビット8の宣言の回数（手番以外・手札構築中を含む）。 */
+  rabbitEight: number;
 }
 
 export function totalCards(s: GameState): number {
@@ -43,7 +45,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -51,6 +53,14 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
       stats.rounds++;
       const r = startNextRound(s, rng);
       if (!r.ok) throw new Error(r.message);
+      continue;
+    }
+    // ラビット8：そろったCPUは手番に関係なくすぐ宣言する
+    const r8 = cpuRabbitEightDeclarer(s);
+    if (r8 !== null) {
+      const r = applyAction(s, r8, { type: 'rabbitEight' }, rng);
+      if (!r.ok) throw new Error(`rabbitEight rejected (n=${n}, seed=${seed}): ${r.code}`);
+      stats.rabbitEight++;
       continue;
     }
     const action = decideCpuAction(s, s.turn, rng);
