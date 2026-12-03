@@ -12,7 +12,7 @@ export const MAX_NUMBER = 13;
 
 const NUMBERS: number[] = [];
 for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
-  const count = Math.max(1, MAX_NUMBER - v);
+  const count = countOfNumber(v);
   for (let k = 0; k < count; k++) {
     NUMBERS.push(v);
   }
@@ -33,6 +33,14 @@ export function cardStar(id: CardId): number {
     throw new Error(`cardStar(): unknown card id ${id}`);
   }
   return id + 1;
+}
+
+/** その数字のカードの枚数（例：1 → 12枚、11 → 2枚、12・13 → 1枚）。 */
+export function countOfNumber(v: number): number {
+  if (!Number.isInteger(v) || v < MIN_NUMBER || v > MAX_NUMBER) {
+    throw new Error(`countOfNumber(): unknown number ${v}`);
+  }
+  return Math.max(1, MAX_NUMBER - v);
 }
 
 /** その数字のカードの★のうち最大のもの（例：5 → ★50）。 */

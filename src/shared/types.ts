@@ -20,7 +20,8 @@ export const ABILITY_LABELS: Readonly<Record<Ability, string>> = {
   overFesta: 'オーバーフェスタ',
 };
 
-export type PassDrawRule = 'optional' | 'none' | 'swap';
+/** 'forced'＝必ず1枚引く（山札か捨て札の山の一番上を選ぶ）／'optional'＝引かなくてもよい／'none'＝引かない／'swap'＝引いて1枚捨てる。 */
+export type PassDrawRule = 'forced' | 'optional' | 'none' | 'swap';
 /** 'single'＝場が1枚出しならどのカードにも／'single-under-8'＝1枚出しで★49以下（旧）／'any'＝どの型の場にも（旧）。 */
 export type KiriRule = 'single' | 'single-under-8' | 'any';
 
@@ -67,7 +68,7 @@ export const DEFAULT_RULES: RuleOptions = {
   rabbitEightStraight: false,
   rabbitEightWild: true,
   rabbitEightWildTop: true,
-  passDraw: 'optional',
+  passDraw: 'forced',
   kiriRule: 'single',
   allowedAbilities: ALL_ABILITIES,
   startingLives: 2,
@@ -90,7 +91,7 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   if (typeof partial.rabbitEightStraight === 'boolean') r.rabbitEightStraight = partial.rabbitEightStraight;
   if (typeof partial.rabbitEightWild === 'boolean') r.rabbitEightWild = partial.rabbitEightWild;
   if (typeof partial.rabbitEightWildTop === 'boolean') r.rabbitEightWildTop = partial.rabbitEightWildTop;
-  if (partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
+  if (partial.passDraw === 'forced' || partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
   if (partial.kiriRule === 'single' || partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
   if (Array.isArray(partial.allowedAbilities)) {
     r.allowedAbilities = ALL_ABILITIES.filter((a) => (partial.allowedAbilities as unknown[]).includes(a));

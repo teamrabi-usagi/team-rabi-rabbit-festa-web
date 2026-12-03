@@ -312,13 +312,30 @@ function specialDialog(v: PlayerView, c: Controls): string {
 function passDialog(v: PlayerView, c: Controls): string {
   const top = v.discardTop;
   const rule = v.options.passDraw;
-  const note = rule === 'swap' ? '（試験用ルール：1枚引いて、そのあと1枚捨てます）' : rule === 'none' ? '（この設定では引けません）' : '（引かなくてもよい。引くと手札が増えます）';
+  const must = rule === 'forced' || rule === 'swap';
+  const nothing = !c.passDraw.deck && !c.passDraw.discard;
+  const note =
+    rule === 'swap'
+      ? '（試験用ルール：1枚引いて、そのあと1枚捨てます）'
+      : rule === 'none'
+        ? '（この設定では引けません）'
+        : rule === 'forced'
+          ? nothing
+            ? '（山札も捨て札の山もないので、引かずにパスします）'
+            : '（パスしたら必ず1枚引きます。どちらから引くか選んでください）'
+          : '（引かなくてもよい。引くと手札が増えます）';
+  // 必ず引くルールでは「引かない」は出さない（引ける札がないときだけ「パスする」）
+  const noneBtn = !must
+    ? `<button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">引かない</button>`
+    : nothing
+      ? `<button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">パスする（引かない）</button>`
+      : '';
   return modal(
-    `<h2>パス：1枚引きますか？</h2><p class="muted">${note}</p>
+    `<h2>${must ? 'パス：どこから1枚引きますか？' : 'パス：1枚引きますか？'}</h2><p class="muted">${note}</p>
      <div class="pass-options">
-       <button data-act="pass" data-draw="none" ${c.passDraw.none ? '' : 'disabled'} data-testid="pass-none">引かない</button>
-       <button data-act="pass" data-draw="deck" ${c.passDraw.deck ? '' : 'disabled'}><span class="card tiny">${cardBackSvg()}</span>山札から1枚</button>
-       <button data-act="pass" data-draw="discard" ${c.passDraw.discard ? '' : 'disabled'}><span class="card tiny">${top !== null ? cardFaceSvg(top) : ''}</span>捨て札の一番上</button>
+       ${noneBtn}
+       <button data-act="pass" data-draw="deck" ${c.passDraw.deck ? '' : 'disabled'} data-testid="pass-deck"><span class="card tiny">${cardBackSvg()}</span>山札から引く</button>
+       <button data-act="pass" data-draw="discard" ${c.passDraw.discard ? '' : 'disabled'} data-testid="pass-discard"><span class="card tiny">${top !== null ? cardFaceSvg(top) : ''}</span>捨て札の山の一番上を引く</button>
      </div>
      <div class="action-row"><button data-act="close">やめる</button></div>`,
     'pass-dialog',

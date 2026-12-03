@@ -164,7 +164,7 @@ while (guard++ < 3000) {
       await shot('07-pass-dialog');
       taken.add('pass');
     }
-    await page.click('[data-testid=pass-none]');
+    await page.click('.pass-dialog button[data-act=pass]:not([disabled])');
     continue;
   }
   if (s.special === 'held' && (await enabled('[data-testid=special-btn]'))) {

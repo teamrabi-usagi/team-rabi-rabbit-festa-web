@@ -44,7 +44,8 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
         </div>
         <label>パスしたとき
           <select name="passDraw">
-            <option value="optional" ${r.passDraw === 'optional' ? 'selected' : ''}>山札か捨て札から任意で1枚引ける（既定）</option>
+            <option value="forced" ${r.passDraw === 'forced' ? 'selected' : ''}>山札か捨て札の一番上から必ず1枚引く（既定）</option>
+            <option value="optional" ${r.passDraw === 'optional' ? 'selected' : ''}>山札か捨て札から1枚引いてもよい（引かなくてもよい）</option>
             <option value="none" ${r.passDraw === 'none' ? 'selected' : ''}>引かない</option>
             <option value="swap" ${r.passDraw === 'swap' ? 'selected' : ''}>1枚引いて1枚捨てる（試験用）</option>
           </select></label>

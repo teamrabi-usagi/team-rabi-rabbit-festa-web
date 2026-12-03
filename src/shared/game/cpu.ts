@@ -464,7 +464,8 @@ function decidePassDraw(state: GameState, p: PlayerState, h: readonly number[], 
   const A = abilitiesOf(state);
   const rev = state.revolution;
   const top = state.discard[state.discard.length - 1];
-  if (rule === 'swap') {
+  if (rule === 'swap' || rule === 'forced') {
+    // 必ず引く：捨て札の山の一番上が役に立つならそれ、そうでなければ山札
     if (top !== undefined && hv(h.concat([top]), rev, A) > V0) return 'discard';
     return state.deck.length > 0 ? 'deck' : top !== undefined ? 'discard' : 'none';
   }

@@ -19,15 +19,38 @@ describe('CPUの考え方', () => {
     expect(a).toMatchObject({ type: 'play', cards: [card(1, 0)] });
   });
 
-  it('上回れる組がないとき、引くと得でなければ引かずにパスする', () => {
+  it("passDraw='optional'：上回れる組がないとき、引くと得でなければ引かずにパスする", () => {
     const s = playState([[card(2, 0), card(1, 0)], [card(13)], [card(7, 0)]], {
       turn: 0,
       field: { kind: 'single', size: 1, strength: cardStar(card(13)), low: 13, top: 13, owner: 1, cards: [{ id: card(13), as: null }] },
+      rules: { passDraw: 'optional' },
     });
     s.players[0]!.special = 'used';
     s.discard.push(card(1, 1));
     const a = decideCpuAction(s, 0, seededRng(1));
     expect(a).toEqual({ type: 'pass', draw: 'none' });
+  });
+
+  it('既定（必ず引く）：捨て札の山の一番上が役に立つならそれ、そうでなければ山札から引く', () => {
+    const field = { kind: 'single' as const, size: 1, strength: cardStar(card(13)), low: 13, top: 13, owner: 1, cards: [{ id: card(13), as: null }] };
+    // 一番上（9）は手札の2・1と組にならず役に立たない → 山札（引かない、は選ばない）
+    const s = playState([[card(2, 0), card(1, 0)], [card(13)], [card(7, 0)]], { turn: 0, field });
+    s.players[0]!.special = 'used';
+    s.discard.push(card(9, 0));
+    const a = decideCpuAction(s, 0, seededRng(1));
+    expect(a).toEqual({ type: 'pass', draw: 'deck' });
+    expect(applyAction(s, 0, a).ok).toBe(true);
+    // 一番上が手札の5-6とつながって階段になる（役に立つ） → 捨て札の山
+    const t = playState([[card(2, 0), card(5, 0), card(6, 0)], [card(13)], [card(9, 0)]], { turn: 0, field });
+    t.players[0]!.special = 'used';
+    t.discard.push(card(7, 0));
+    expect(decideCpuAction(t, 0, seededRng(1))).toEqual({ type: 'pass', draw: 'discard' });
+    // 山札も捨て札の山もなければ引かない
+    const u = playState([[card(2, 0), card(1, 0)], [card(13)], [card(7, 0)]], { turn: 0, field });
+    u.players[0]!.special = 'used';
+    u.deck = [];
+    u.discard = [];
+    expect(decideCpuAction(u, 0, seededRng(1))).toEqual({ type: 'pass', draw: 'none' });
   });
 
   it('★49以下の1枚の場で、8切りすると得なら使う', () => {

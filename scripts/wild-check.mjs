@@ -14,7 +14,7 @@ for (let i = 0; i < 400; i++) {
   if (s.turn === 0 && s.phase === 'build') { await page.click('[data-act=build-confirm]'); continue; }
   if (s.phase === 'roundEnd') { await page.click('[data-testid=next-round]'); continue; }
   if (s.turn === 0 && s.phase === 'play' && s.field === null) break;
-  if (s.turn === 0 && s.phase === 'play') { await page.click('[data-testid=pass-btn]'); await page.click('[data-testid=pass-none]'); continue; }
+  if (s.turn === 0 && s.phase === 'play') { await page.click('[data-testid=pass-btn]'); await page.click('.pass-dialog button[data-act=pass]:not([disabled])'); continue; }
   if (await page.locator('[data-act=skip]').isEnabled()) await page.click('[data-act=skip]');
   await page.waitForTimeout(100);
 }

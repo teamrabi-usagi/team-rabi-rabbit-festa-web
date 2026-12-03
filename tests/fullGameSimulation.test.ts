@@ -25,6 +25,36 @@ describe('CPUだけで最後まで遊ぶ（既定ルール）', () => {
   }
 });
 
+describe('パスしたら必ず1枚引く（既定 passDraw=forced）', () => {
+  it('3〜5人・各100ゲームで、山札か捨て札の山にカードがあるのに引かないパスは一度もない', () => {
+    const t = { deck: 0, discard: 0, none: 0, rounds: 0, actions: 0 };
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
+        const { stats } = runCpuGame(n, seed * 7919 + n);
+        expect(stats.passNoneWithCards).toBe(0);
+        t.deck += stats.passDeck;
+        t.discard += stats.passDiscard;
+        t.none += stats.passNone;
+        t.rounds += stats.rounds;
+        t.actions += stats.actions;
+      }
+    }
+    expect(t.deck).toBeGreaterThan(0);
+    expect(t.discard).toBeGreaterThan(0);
+    const o = { rounds: 0, actions: 0 };
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
+        const { stats } = runCpuGame(n, seed * 7919 + n, { ...DEFAULT_RULES, passDraw: 'optional' });
+        o.rounds += stats.rounds;
+        o.actions += stats.actions;
+      }
+    }
+    console.log(
+      `パスで山札から${t.deck}回・捨て札の山から${t.discard}回・引かない${t.none}回（山札も捨て札もないときだけ）／1ラウンドの行動数 forced ${(t.actions / t.rounds).toFixed(1)}・optional ${(o.actions / o.rounds).toFixed(1)}（各300ゲーム）`,
+    );
+  }, 240_000);
+});
+
 describe('CPUが8切り・オーバーフェスタを実際に使う', () => {
   it('3〜5人の既定ルールで、8切りが使われ、オーバーフェスタで場が4枚以上になる（階段・同じ数字とも）', () => {
     let kiri = 0;
@@ -105,6 +135,7 @@ describe('CPUだけで最後まで遊ぶ（オプションを変えて）', () =
   const variants: Partial<RuleOptions>[] = [
     { specialInHand: true },
     { festaMaxField: 4 },
+    { passDraw: 'optional' },
     { passDraw: 'none' },
     { passDraw: 'swap' },
     { kiriRule: 'any' },

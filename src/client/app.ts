@@ -98,7 +98,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       overFesta: myTurn && me !== undefined && state.phase === 'play' ? overFestaOptions(state, me) : null,
       canPass: passOk,
       passDraw: {
-        none: passOk && !(rule === 'swap' && (state.deck.length > 0 || state.discard.length > 0)),
+        none: passOk && !((rule === 'swap' || rule === 'forced') && (state.deck.length > 0 || state.discard.length > 0)),
         deck: passOk && rule !== 'none' && state.deck.length > 0,
         discard: passOk && rule !== 'none' && state.discard.length > 0,
       },

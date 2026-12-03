@@ -1,11 +1,12 @@
 /**
  * カードの絵（インラインSVG文字列）。外部画像なし、すべてコードで描く。うさぎモチーフ。
  * - 通常カード：左上と右下（180度回転）に「数字＋★（中に点数）」。中央に数字ごとに色と表情の違ううさぎ。
+ *   上端の真ん中と下端の真ん中（180度回転）に、その数字のカードが何枚あるかを小さな●の数で示す。
  * - 特殊カード：金と紫の枠で通常カードと見分けやすく、4つの能力のアイコン入り。
  * - 裏面：うさぎの紋章と小さなうさぎの模様。
  */
 
-import { MIN_NUMBER, cardNumber, cardStar } from '../../shared/rules/cards.js';
+import { MIN_NUMBER, cardNumber, cardStar, countOfNumber } from '../../shared/rules/cards.js';
 import type { CardId } from '../../shared/types.js';
 
 const W = 100;
@@ -71,6 +72,30 @@ function corner(num: number, star: number, look: Look): string {
     <path d="${starPath(14.5, 40, 13, 6.3)}" fill="#ffd54f" stroke="${look.ink}" stroke-width="1.2" stroke-linejoin="round"/>
     <text x="14.5" y="43.6" text-anchor="middle" font-size="${star >= 10 ? 10 : 11}" font-weight="900" fill="#4e342e" font-family="Arial,sans-serif">${star}</text>
   `;
+}
+
+const PIP_R = 2.1;
+const PIP_STEP = 5.6;
+/** 3個ごとのすき間（3個ずつのまとまりで数えやすくする）。 */
+const PIP_GAP = 2.4;
+const PIPS_PER_ROW = 6;
+
+function pipX(k: number): number {
+  return k * PIP_STEP + Math.floor(k / 3) * PIP_GAP;
+}
+
+/**
+ * 上端の真ん中の「枚数の●」。6個までは1段、7個以上は2段（上の段に6個、下の段に残りを左そろえ）。
+ * 段の中は3個ごとに少しすき間をあけるので、12枚は「3・3／3・3」に見える。下端はこれを180度回転して使う。
+ */
+function countPips(n: number, look: Look): string {
+  const rows = n <= PIPS_PER_ROW ? [n] : [PIPS_PER_ROW, n - PIPS_PER_ROW];
+  const x0 = W / 2 - pipX((rows[0] as number) - 1) / 2;
+  const y0 = rows.length === 1 ? 12 : 10;
+  const dots = rows
+    .flatMap((len, r) => Array.from({ length: len }, (_, k) => `<circle class="pip" cx="${(x0 + pipX(k)).toFixed(2)}" cy="${(y0 + r * PIP_STEP).toFixed(2)}" r="${PIP_R}"/>`))
+    .join('');
+  return `<g class="count-pips" fill="${look.ink}" opacity="0.62">${dots}</g>`;
 }
 
 function ears(look: Look): string {
@@ -191,14 +216,15 @@ export function cardFaceSvg(id: CardId): string {
   const star = cardStar(id);
   const look = lookOf(num);
   const c = corner(num, star, look);
+  const pips = countPips(countOfNumber(num), look);
   return svg(
     `
     <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="#fffdf8" stroke="#5d4037" stroke-width="2"/>
     <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="${look.bg}"/>
     <circle cx="50" cy="72" r="33" fill="#ffffff" opacity="0.55"/>
     ${rabbit(look)}
-    <g>${c}</g>
-    <g transform="rotate(180 ${W / 2} ${H / 2})">${c}</g>
+    <g>${c}${pips}</g>
+    <g transform="rotate(180 ${W / 2} ${H / 2})">${c}${pips}</g>
   `,
     'card-face',
   );

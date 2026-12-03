@@ -673,8 +673,8 @@ function doPass(state: GameState, p: PlayerState, draw: DrawSource): EngineResul
     if (src.length === 0) {
       return fail('cannot_draw', draw === 'deck' ? '山札がありません' : '捨て札の山がありません');
     }
-  } else if (rule === 'swap' && (state.deck.length > 0 || state.discard.length > 0)) {
-    return fail('must_draw', 'この設定ではパスしたら1枚引いて1枚捨てます');
+  } else if ((rule === 'forced' || rule === 'swap') && (state.deck.length > 0 || state.discard.length > 0)) {
+    return fail('must_draw', rule === 'swap' ? 'この設定ではパスしたら1枚引いて1枚捨てます' : 'パスしたら山札か捨て札の山の一番上から1枚引きます');
   }
   state.continuing = false;
   state.passCount += 1;

@@ -96,8 +96,8 @@ describe('出す・パス・場の流れ', () => {
   it('全員がパスしたら場を流し、最後に出した人から次を出す。出したカードは除外', () => {
     const s = playState([[card(10), card(9, 0)], [card(8, 0), card(4, 0)], [card(3, 0), card(2, 0)]]);
     act(s, 0, { type: 'play', cards: [card(10)] });
-    act(s, 1, { type: 'pass' });
-    act(s, 2, { type: 'pass' });
+    act(s, 1, { type: 'pass', draw: 'deck' });
+    act(s, 2, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(0);
     expect(s.removed).toContain(card(10));
@@ -107,14 +107,14 @@ describe('出す・パス・場の流れ', () => {
   it('パスした人も、場が流れる前に手番が来たら出してよい', () => {
     const s = playState([[card(7, 0), card(11, 0)], [card(10), card(4, 0)], [card(3, 0), card(9, 0)], [card(1, 0), card(1, 1)]]);
     act(s, 0, { type: 'play', cards: [card(7, 0)] });
-    act(s, 1, { type: 'pass' });
+    act(s, 1, { type: 'pass', draw: 'deck' });
     act(s, 2, { type: 'play', cards: [card(9, 0)] });
-    act(s, 3, { type: 'pass' });
-    act(s, 0, { type: 'pass' });
+    act(s, 3, { type: 'pass', draw: 'deck' });
+    act(s, 0, { type: 'pass', draw: 'deck' });
     // P1 はさっきパスしたが、まだ流れていないので出せる
     expect(s.turn).toBe(1);
     expect(playOptions(s, 1, [card(10)], false)).toHaveLength(1);
-    act(s, 1, { type: 'pass' });
+    act(s, 1, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(2);
   });
@@ -123,16 +123,54 @@ describe('出す・パス・場の流れ', () => {
     const s = playState([[card(10)], [card(8, 0), card(4, 0)], [card(3, 0), card(2, 0)], [card(1, 0), card(1, 1)]]);
     act(s, 0, { type: 'play', cards: [card(10)] });
     expect(s.players[0]!.out).toBe(true);
-    act(s, 1, { type: 'pass' });
-    act(s, 2, { type: 'pass' });
+    act(s, 1, { type: 'pass', draw: 'deck' });
+    act(s, 2, { type: 'pass', draw: 'deck' });
     expect(s.field).not.toBeNull();
-    act(s, 3, { type: 'pass' });
+    act(s, 3, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(1);
   });
 
-  it('パスしたら山札か捨て札の山の一番上から1枚引ける（引かなくてもよい）', () => {
+  it('既定（passDraw=forced）：パスしたら必ず1枚引く。引く先は山札か捨て札の山の一番上から選ぶ', () => {
     const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(10)] });
+    // 引かないパスはできない
+    expect(applyAction(s, 1, { type: 'pass' }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'pass', draw: 'none' }).ok).toBe(false);
+    expect(s.turn).toBe(1);
+    const top = s.discard[s.discard.length - 1]!;
+    act(s, 1, { type: 'pass', draw: 'discard' });
+    expect(s.players[1]!.hand).toEqual([card(8, 0), top]);
+    const deckN = s.deck.length;
+    const deckTop = s.deck[deckN - 1]!;
+    act(s, 2, { type: 'pass', draw: 'deck' });
+    expect(s.deck.length).toBe(deckN - 1);
+    expect(s.players[2]!.hand).toEqual([card(3, 0), deckTop]);
+  });
+
+  it('既定（passDraw=forced）：片方が空なら、もう片方から引く', () => {
+    const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]]);
+    s.discard = [];
+    act(s, 0, { type: 'play', cards: [card(10)] });
+    expect(applyAction(s, 1, { type: 'pass', draw: 'discard' }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'pass' }).ok).toBe(false);
+    act(s, 1, { type: 'pass', draw: 'deck' });
+    expect(s.players[1]!.hand).toHaveLength(2);
+  });
+
+  it('既定（passDraw=forced）：山札も捨て札の山も空なら引かずにパスする', () => {
+    const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]]);
+    s.deck = [];
+    s.discard = [];
+    act(s, 0, { type: 'play', cards: [card(10)] });
+    expect(applyAction(s, 1, { type: 'pass', draw: 'deck' }).ok).toBe(false);
+    act(s, 1, { type: 'pass' });
+    expect(s.players[1]!.hand).toEqual([card(8, 0)]);
+    expect(s.turn).toBe(2);
+  });
+
+  it("passDraw='optional'：パスしたら山札か捨て札の山の一番上から1枚引ける（引かなくてもよい）", () => {
+    const s = playState([[card(10), card(9, 0)], [card(8, 0)], [card(3, 0)]], { rules: { passDraw: 'optional' } });
     act(s, 0, { type: 'play', cards: [card(10)] });
     const top = s.discard[s.discard.length - 1]!;
     act(s, 1, { type: 'pass', draw: 'discard' });
@@ -173,8 +211,8 @@ describe('フェスタ', () => {
     expect(s.field).toMatchObject({ kind: 'stairs', size: 2, low: 7, top: 8, strength: cardStar(card(8, 0)), owner: 1 });
     expect(s.field!.cards.map((c) => c.id)).toEqual([card(7, 0), card(8, 0)]);
     expect(s.log.at(-1)!.text).toContain('7〜8の階段');
-    act(s, 2, { type: 'pass' });
-    act(s, 0, { type: 'pass' });
+    act(s, 2, { type: 'pass', draw: 'deck' });
+    act(s, 0, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(1);
   });
@@ -247,8 +285,8 @@ describe('フェスタ（同じ数字を足す）', () => {
     expect(s.log.at(-1)!.text).toContain('3の3枚');
     // 次の人は同じ数字3枚で上回る（1枚では出せない）
     expect(playOptions(s, 2, [card(10, 0)], false)).toHaveLength(0);
-    act(s, 2, { type: 'pass' });
-    act(s, 0, { type: 'pass' });
+    act(s, 2, { type: 'pass', draw: 'deck' });
+    act(s, 0, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(1);
   });
@@ -398,7 +436,7 @@ describe('特殊カード', () => {
     expect(s.turn).toBe(1);
     expect(s.continuing).toBe(true);
     expect(playOptions(s, 1, [card(8, 0)], false)).toHaveLength(0);
-    act(s, 1, { type: 'pass' });
+    act(s, 1, { type: 'pass', draw: 'deck' });
     expect(s.turn).toBe(2);
     expect(playOptions(s, 2, [card(2, 0)], false)).toHaveLength(1);
     act(s, 2, { type: 'special', ability: 'revolution' });
@@ -485,8 +523,8 @@ describe('オーバーフェスタ（特殊カード）', () => {
     act(s, 2, { type: 'special', ability: 'overFesta', cards: [card(9, 0), card(10, 0)] });
     expect(s.field).toMatchObject({ size: 7, low: 4, top: 10, strength: cardStar(card(10, 0)), owner: 2 });
     // 全員パスで流れ、最後に足した人から
-    act(s, 0, { type: 'pass' });
-    act(s, 1, { type: 'pass' });
+    act(s, 0, { type: 'pass', draw: 'deck' });
+    act(s, 1, { type: 'pass', draw: 'deck' });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(2);
   });
@@ -651,6 +689,9 @@ describe('捨て札の山の見え方', () => {
 describe('上がりとライフ判定', () => {
   it('最後まで残った1人がライフを1つ失い、次のラウンドの親になる', () => {
     const s = playState([[card(10)], [card(9, 0)], [card(1, 0), card(1, 1)]]);
+    // 山札も捨て札の山もないので、パスしても引かない
+    s.deck = [];
+    s.discard = [];
     act(s, 0, { type: 'play', cards: [card(10)] });
     act(s, 1, { type: 'pass' });
     act(s, 2, { type: 'pass' });
@@ -668,6 +709,9 @@ describe('上がりとライフ判定', () => {
 
   it('ライフが0になったらゲーム終了', () => {
     const s = playState([[card(10)], [card(9, 0)], [card(1, 0), card(1, 1)]]);
+    // 山札も捨て札の山もないので、パスしても引かない
+    s.deck = [];
+    s.discard = [];
     s.players[2]!.lives = 1;
     act(s, 0, { type: 'play', cards: [card(10)] });
     act(s, 1, { type: 'pass' });

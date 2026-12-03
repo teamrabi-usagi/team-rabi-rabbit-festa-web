@@ -29,7 +29,7 @@ async function toCpuTurn(speed) {
       // 自分の番はパス（場が空なら一番弱い1枚を出す）
       if (await page.locator('[data-testid=pass-btn]').isEnabled()) {
         await page.click('[data-testid=pass-btn]');
-        await page.locator('.pass-dialog button[data-act=pass]').first().click();
+        await page.locator('.pass-dialog button[data-act=pass]:not([disabled])').first().click();
       } else {
         await page.locator('[data-act=card]').first().click();
         await page.click('[data-testid=play-btn]');
