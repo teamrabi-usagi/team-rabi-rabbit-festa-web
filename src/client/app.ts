@@ -21,6 +21,8 @@ import type { GameState } from '../shared/game/state.js';
 import { toPlayerView } from '../shared/game/view.js';
 import { seededRng } from '../shared/rules/rng.js';
 import { MAX_LEAD_SIZE } from '../shared/rules/combos.js';
+import { eightCutCardId } from '../shared/rules/cards.js';
+import { setEightCutCard } from './ui/cardArt.js';
 import { pendingRabbitEight, renderGame, type Controls, type UiState } from './ui/gameView.js';
 import { CPU_NAMES, SPEED_MS, type AppSettings, type Speed } from './ui/settings.js';
 
@@ -39,6 +41,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       settings.rules,
       rng,
     );
+  setEightCutCard(eightCutCardId(settings.rules.eightCutCard));
   let state = makeState();
   const ui: UiState = { selected: [], wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1 };
   let timer: ReturnType<typeof setTimeout> | null = null;

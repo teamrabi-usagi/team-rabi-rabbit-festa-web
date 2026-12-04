@@ -5,7 +5,7 @@
 
 import type { Ability, CardId } from '../../shared/types.js';
 import { ABILITY_LABELS } from '../../shared/types.js';
-import { cardNumber, cardStar, KIRI_STAR_LIMIT } from '../../shared/rules/cards.js';
+import { cardNumber, cardStar, eightCutCardId, KIRI_STAR_LIMIT } from '../../shared/rules/cards.js';
 import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
 import type { AbilityAvailability, OverFestaOptions, RabbitEightMatch } from '../../shared/game/engine.js';
@@ -216,10 +216,13 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
     return `<div class="hint">捨てるカードを1枚選んでください。</div>
       <div class="action-row"><button class="primary" data-act="swap" ${ui.selected.length === 1 ? '' : 'disabled'}>このカードを捨てる</button></div>`;
   }
+  // 8切りつきの8を含めて出すと、場を流して続けて出せる
+  const cutId = eightCutCardId(v.options.eightCutCard);
+  const cutNote = cutId !== null && ui.selected.includes(cutId) ? '（8切り）' : '';
   const playButtons =
     c.playChoices.length <= 1
-      ? `<button class="primary" data-act="play" data-idx="0" ${c.playChoices.length === 1 ? '' : 'disabled'} data-testid="play-btn">${c.playChoices.length === 1 ? `出す：${describeCombo(c.playChoices[0] as Combo)}` : '出す'}</button>`
-      : c.playChoices.map((combo, i) => `<button class="primary" data-act="play" data-idx="${i}">出す：${describeCombo(combo)}</button>`).join('');
+      ? `<button class="primary" data-act="play" data-idx="0" ${c.playChoices.length === 1 ? '' : 'disabled'} data-testid="play-btn">${c.playChoices.length === 1 ? `出す：${describeCombo(c.playChoices[0] as Combo)}${cutNote}` : '出す'}</button>`
+      : c.playChoices.map((combo, i) => `<button class="primary" data-act="play" data-idx="${i}">出す：${describeCombo(combo)}${cutNote}</button>`).join('');
   const f = v.field;
   let need: string;
   if (f === null) {

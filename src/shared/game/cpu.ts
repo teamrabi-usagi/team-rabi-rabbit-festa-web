@@ -12,7 +12,7 @@ import type { Ability, CardId, Rng } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
-import { canFesta, canKiri, handCount, overFestaOptions, playOptions, rabbitEightMatch, type Action } from './engine.js';
+import { canFesta, canKiri, handCount, hasEightCutCard, overFestaOptions, playOptions, rabbitEightMatch, type Action } from './engine.js';
 import type { GameState, PlayerState } from './state.js';
 
 /** 手札の中の特殊カード（ワイルドとして扱う）を表す印。 */
@@ -392,13 +392,16 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     if (c.kind !== field.kind || c.size !== field.size) continue;
     if (!beats({ kind: c.kind, size: c.size, strength: c.str }, field, rev)) continue;
     const after = without(h, c.tokens);
-    cand.push({ action: partToAction(c), g: hv(after, rev, A) - V0 });
+    // 8切りつきの8を含む組は、場を流して続けて出せる（場を取り返せる）ぶんを足す
+    const cut = hasEightCutCard(state, c.tokens) ? KIRI_LEAD_BONUS : 0;
+    cand.push({ action: partToAction(c), g: hv(after, rev, A) - V0 + cut });
   }
   // オーバーフェスタで4枚以上になった場には、同じ型・同じ枚数の組を一度に出す
   if (field.size > MAX_LEAD_SIZE) {
     for (const c of bigCombos(src, field.kind, field.size)) {
       if (!beats({ kind: c.kind, size: c.size, strength: c.str }, field, rev)) continue;
-      cand.push({ action: partToAction(c), g: hv(without(h, c.tokens), rev, A) - V0 });
+      const cut = hasEightCutCard(state, c.tokens) ? KIRI_LEAD_BONUS : 0;
+      cand.push({ action: partToAction(c), g: hv(without(h, c.tokens), rev, A) - V0 + cut });
     }
   }
   // フェスタ

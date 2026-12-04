@@ -5,7 +5,7 @@
  * （2026-12-04 オーナー決定：旧番号の数字 n を 13−n に付け替えた。★の値は各カードでそのまま。）
  */
 
-import type { CardId, Rng } from '../types.js';
+import type { CardId, EightCutRule, Rng } from '../types.js';
 
 export const MIN_NUMBER = 1;
 export const MAX_NUMBER = 13;
@@ -54,6 +54,14 @@ export function maxStarOfNumber(v: number): number {
 
 /** 8切りの旧条件（kiriRule='single-under-8'）の基準：★50（旧番号の8＝今の5の最大★）。 */
 export const KIRI_STAR_LIMIT = maxStarOfNumber(5);
+
+/** 8切りつきの8のカード（'weakest' は8の★64、'strongest' は8の★68。'off' なら null）。 */
+export function eightCutCardId(rule: EightCutRule): CardId | null {
+  if (rule === 'off') {
+    return null;
+  }
+  return rule === 'weakest' ? NUMBERS.indexOf(8) : NUMBERS.lastIndexOf(8);
+}
 
 export function allCardIds(): CardId[] {
   return Array.from({ length: DECK_SIZE }, (_, i) => i);

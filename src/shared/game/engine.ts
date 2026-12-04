@@ -5,7 +5,7 @@
 
 import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
-import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, shuffleInPlace } from '../rules/cards.js';
+import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, eightCutCardId, shuffleInPlace } from '../rules/cards.js';
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
 import type { FieldCard, FieldState, GameState, LogKind, PlayerState, RabbitEightDeclaration } from './state.js';
 
@@ -575,8 +575,37 @@ function doPlay(
     bump(state);
     return OK;
   }
-  afterAct(state, p);
+  afterPlay(state, p);
   return OK;
+}
+
+/** この組に8切りつきの8が入っているか（1枚出しでも組の一部でも）。 */
+export function hasEightCutCard(state: GameState, cards: readonly CardId[]): boolean {
+  const id = eightCutCardId(state.options.eightCutCard);
+  return id !== null && cards.includes(id);
+}
+
+/** 出した後（takeField を選んだ後）。8切りつきの8を出していれば、場を流して同じ人が続けて出す。 */
+function afterPlay(state: GameState, p: PlayerState): void {
+  const f = state.field;
+  if (f === null || !hasEightCutCard(state, f.cards.flatMap((c) => (c.id === null ? [] : [c.id])))) {
+    afterAct(state, p);
+    return;
+  }
+  log(state, p.index, 'special', `${p.name}：8切りつきの8で8切り！ 場を流した`);
+  discardField(state);
+  state.passCount = 0;
+  state.continuing = false;
+  if (handCount(state, p) === 0) {
+    goOut(state, p);
+    if (checkRoundEnd(state)) {
+      return;
+    }
+    state.turn = nextActive(state, p.index);
+  } else {
+    state.turn = p.index;
+  }
+  bump(state);
 }
 
 /** takeField：直前に場にあった組を、全部手札に加えるか、加えないか。 */
@@ -593,7 +622,7 @@ function doTakeField(state: GameState, p: PlayerState, take: boolean): EngineRes
   } else {
     log(state, p.index, 'take', `${p.name}：場にあったカードは手札に加えなかった`);
   }
-  afterAct(state, p);
+  afterPlay(state, p);
   return OK;
 }
 

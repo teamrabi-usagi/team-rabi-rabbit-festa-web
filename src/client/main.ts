@@ -26,7 +26,7 @@ function play(settings: AppSettings): void {
 
 const initial = settingsFromQuery(location.search);
 if (new URLSearchParams(location.search).get('gallery') === '1') {
-  renderGallery(app);
+  renderGallery(app, initial.rules);
 } else if (initial.autostart) {
   play(initial);
 } else {

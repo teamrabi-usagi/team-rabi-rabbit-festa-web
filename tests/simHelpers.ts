@@ -36,6 +36,8 @@ export interface SimStats {
   takeYes: number;
   takeNo: number;
   takeCards: number;
+  /** 8切りつきの8で場が流れた回数。 */
+  eightCut: number;
 }
 
 export function totalCards(s: GameState): number {
@@ -56,7 +58,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0, takeYes: 0, takeNo: 0, takeCards: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0, takeYes: 0, takeNo: 0, takeCards: 0, eightCut: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -118,6 +120,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     if (totalCards(s) !== DECK_SIZE) throw new Error(`card count mismatch (n=${n}, seed=${seed})`);
   }
   stats.rounds++;
+  stats.eightCut = s.log.filter((e) => e.text.includes('8切りつきの8で8切り')).length;
   return { state: s, stats };
 }
 

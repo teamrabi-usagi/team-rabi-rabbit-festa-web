@@ -6,8 +6,9 @@
  * - 裏面：うさぎの紋章と小さなうさぎの模様。
  */
 
-import { MIN_NUMBER, cardNumber, cardStar, countOfNumber } from '../../shared/rules/cards.js';
+import { MIN_NUMBER, cardNumber, cardStar, countOfNumber, eightCutCardId } from '../../shared/rules/cards.js';
 import type { CardId } from '../../shared/types.js';
+import { DEFAULT_RULES } from '../../shared/types.js';
 
 const W = 100;
 const H = 140;
@@ -210,16 +211,33 @@ export function lookOf(num: number): Look {
   return LOOKS[num - MIN_NUMBER] as Look;
 }
 
+/** 8切りつきの8のカード（設定 eightCutCard で変わる。ゲーム開始時・カード一覧で setEightCutCard する）。 */
+let eightCutId: CardId | null = eightCutCardId(DEFAULT_RULES.eightCutCard);
+
+export function setEightCutCard(id: CardId | null): void {
+  eightCutId = id;
+}
+
+/** 8切りつきの8の印：特殊カードの8切りと同じアイコンと「8切り」の文字（右上と、180度回した左下）。 */
+function eightCutBadge(): string {
+  return `<g class="eight-cut-badge">
+    <rect x="71" y="16" width="26" height="38" rx="6" fill="#fff8e1" stroke="#ef6c00" stroke-width="1.6"/>
+    <g transform="translate(84 30) scale(1.05) translate(-84 -30)">${iconKiri(84, 30)}</g>
+    <text x="84" y="50" text-anchor="middle" font-size="8" font-weight="900" fill="#e65100" font-family="'Hiragino Sans','Yu Gothic',sans-serif">8切り</text>
+  </g>`;
+}
+
 /** 通常カードの表面。 */
 export function cardFaceSvg(id: CardId): string {
   const num = cardNumber(id);
   const star = cardStar(id);
   const look = lookOf(num);
-  const c = corner(num, star, look);
+  const cut = id === eightCutId;
+  const c = corner(num, star, look) + (cut ? eightCutBadge() : '');
   const pips = countPips(countOfNumber(num), look);
   return svg(
     `
-    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="#fffdf8" stroke="#5d4037" stroke-width="2"/>
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="#fffdf8" stroke="${cut ? '#ef6c00' : '#5d4037'}" stroke-width="${cut ? 3 : 2}"/>
     <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="${look.bg}"/>
     <circle cx="50" cy="72" r="33" fill="#ffffff" opacity="0.55"/>
     ${rabbit(look)}

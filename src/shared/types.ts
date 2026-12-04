@@ -25,6 +25,9 @@ export type PassDrawRule = 'forced' | 'optional' | 'none' | 'swap';
 /** 'single'＝場が1枚出しならどのカードにも／'single-under-8'＝1枚出しで★49以下（旧）／'any'＝どの型の場にも（旧）。 */
 export type KiriRule = 'single' | 'single-under-8' | 'any';
 
+/** 8切りつきの8：8の中で★が一番低いカード（'weakest'）か一番高いカード（'strongest'）に8切りの能力を付ける。'off' は付けない。 */
+export type EightCutRule = 'weakest' | 'strongest' | 'off';
+
 /** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝逆（階段は数字の小さい側、同じ数字は★の低いカード）／'normal'＝ふだんと同じ。 */
 export type FestaRevolutionRule = 'reverse' | 'normal';
 
@@ -50,6 +53,8 @@ export interface RuleOptions {
   readonly passDraw: PassDrawRule;
   /** 8切りが使える場の条件。 */
   readonly kiriRule: KiriRule;
+  /** 8切りつきの8をどのカードにするか。 */
+  readonly eightCutCard: EightCutRule;
   /** 特殊カードで選べる能力。 */
   readonly allowedAbilities: readonly Ability[];
   /** ゲーム開始時のライフ。 */
@@ -70,6 +75,7 @@ export const DEFAULT_RULES: RuleOptions = {
   rabbitEightWildTop: true,
   passDraw: 'forced',
   kiriRule: 'single',
+  eightCutCard: 'weakest',
   allowedAbilities: ALL_ABILITIES,
   startingLives: 2,
   handSize: 8,
@@ -92,6 +98,7 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   if (typeof partial.rabbitEightWild === 'boolean') r.rabbitEightWild = partial.rabbitEightWild;
   if (typeof partial.rabbitEightWildTop === 'boolean') r.rabbitEightWildTop = partial.rabbitEightWildTop;
   if (partial.passDraw === 'forced' || partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
+  if (partial.eightCutCard === 'weakest' || partial.eightCutCard === 'strongest' || partial.eightCutCard === 'off') r.eightCutCard = partial.eightCutCard;
   if (partial.kiriRule === 'single' || partial.kiriRule === 'single-under-8' || partial.kiriRule === 'any') r.kiriRule = partial.kiriRule;
   if (Array.isArray(partial.allowedAbilities)) {
     r.allowedAbilities = ALL_ABILITIES.filter((a) => (partial.allowedAbilities as unknown[]).includes(a));

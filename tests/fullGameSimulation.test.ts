@@ -28,7 +28,7 @@ describe('CPUだけで最後まで遊ぶ（既定ルール）', () => {
 
 describe('パスで引けるのは山札からだけ（既定 passDraw=forced）', () => {
   // 1つのテストに長くかけるとテストの通信がタイムアウトするので、人数ごとに分けて集計する
-  const t = { deck: 0, none: 0, noneDiscardLeft: 0, rounds: 0, actions: 0, takeYes: 0, takeNo: 0 };
+  const t = { deck: 0, none: 0, noneDiscardLeft: 0, rounds: 0, actions: 0, takeYes: 0, takeNo: 0, eightCut: 0 };
   const per: string[] = [];
   for (const n of [3, 4, 5]) {
     it(`${n}人・100ゲームで、山札があるのに引かないパスはなく、パスで捨て札の山から引くこともない`, async () => {
@@ -42,6 +42,7 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
         t.noneDiscardLeft += stats.passNoneDiscardLeft;
         t.takeYes += stats.takeYes;
         t.takeNo += stats.takeNo;
+        t.eightCut += stats.eightCut;
         c.rounds += stats.rounds;
         c.actions += stats.actions;
       }
@@ -57,6 +58,8 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
     // CPUは場にあったカードを加えることも、加えないこともある（takeField）
     expect(t.takeYes).toBeGreaterThan(0);
     expect(t.takeNo).toBeGreaterThan(0);
+    // CPUは8切りつきの8（既定は★64）を使う
+    expect(t.eightCut).toBeGreaterThan(0);
     const o = { rounds: 0, actions: 0 };
     for (const n of [3, 4, 5]) {
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed += 3) {
@@ -67,7 +70,7 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
       }
     }
     console.log(
-      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}（場のカードを加えるかの選択を含む。加えた${t.takeYes}回・加えなかった${t.takeNo}回）／forced ${(t.actions / t.rounds).toFixed(1)}（300ゲーム）・optional ${(o.actions / o.rounds).toFixed(1)}（102ゲーム）`,
+      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}（場のカードを加えるかの選択を含む。加えた${t.takeYes}回・加えなかった${t.takeNo}回・8切りつきの8で流した${t.eightCut}回）／forced ${(t.actions / t.rounds).toFixed(1)}（300ゲーム）・optional ${(o.actions / o.rounds).toFixed(1)}（102ゲーム）`,
     );
   }, 120_000);
 });
