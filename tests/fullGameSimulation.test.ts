@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RuleOptions } from '../src/shared/types.js';
 import { DEFAULT_RULES } from '../src/shared/types.js';
-import { runCpuGame } from './simHelpers.js';
+import { runCpuGame, yieldToEventLoop } from './simHelpers.js';
 
 const GAMES_PER_COUNT = 100;
 const CHUNK = 25;
@@ -9,8 +9,9 @@ const CHUNK = 25;
 describe('CPUだけで最後まで遊ぶ（既定ルール）', () => {
   for (const n of [3, 4, 5]) {
     for (let start = 1; start <= GAMES_PER_COUNT; start += CHUNK) {
-      it(`${n}人：ゲーム${start}〜${start + CHUNK - 1}が止まらずに終わる`, () => {
+      it(`${n}人：ゲーム${start}〜${start + CHUNK - 1}が止まらずに終わる`, async () => {
         for (let seed = start; seed < start + CHUNK; seed++) {
+          await yieldToEventLoop();
           const { state, stats } = runCpuGame(n, seed * 7919 + n);
           expect(state.phase).toBe('gameOver');
           expect(state.loser).not.toBeNull();
@@ -30,9 +31,10 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
   const t = { deck: 0, none: 0, noneDiscardLeft: 0, rounds: 0, actions: 0, takeYes: 0, takeNo: 0 };
   const per: string[] = [];
   for (const n of [3, 4, 5]) {
-    it(`${n}人・100ゲームで、山札があるのに引かないパスはなく、パスで捨て札の山から引くこともない`, () => {
+    it(`${n}人・100ゲームで、山札があるのに引かないパスはなく、パスで捨て札の山から引くこともない`, async () => {
       const c = { rounds: 0, actions: 0 };
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed++) {
+        await yieldToEventLoop();
         const { stats } = runCpuGame(n, seed * 7919 + n);
         expect(stats.passNoneWithCards).toBe(0);
         t.deck += stats.passDeck;
@@ -48,7 +50,7 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
       per.push(`${n}人 ${(c.actions / c.rounds).toFixed(1)}`);
     }, 120_000);
   }
-  it('山札が尽きた後の引かないパス・takeField の両方の選択が実際に起きる。optional と1ラウンドの行動数を比べる', () => {
+  it('山札が尽きた後の引かないパス・takeField の両方の選択が実際に起きる。optional と1ラウンドの行動数を比べる', async () => {
     expect(t.deck).toBeGreaterThan(0);
     // 山札が尽きて、捨て札の山が残っているのに引かずにパスする場面が実際にある
     expect(t.noneDiscardLeft).toBeGreaterThan(0);
@@ -58,6 +60,7 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
     const o = { rounds: 0, actions: 0 };
     for (const n of [3, 4, 5]) {
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed += 3) {
+        await yieldToEventLoop();
         const { stats } = runCpuGame(n, seed * 7919 + n, { ...DEFAULT_RULES, passDraw: 'optional' });
         o.rounds += stats.rounds;
         o.actions += stats.actions;
@@ -70,13 +73,14 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
 });
 
 describe('CPUが8切り・オーバーフェスタを実際に使う', () => {
-  it('3〜5人の既定ルールで、8切りが使われ、オーバーフェスタで場が4枚以上になる（階段・同じ数字とも）', () => {
+  it('3〜5人の既定ルールで、8切りが使われ、オーバーフェスタで場が4枚以上になる（階段・同じ数字とも）', async () => {
     let kiri = 0;
     let overFesta = 0;
     let maxField = 0;
     let maxSame = 0;
     for (const n of [3, 4, 5]) {
       for (let seed = 1; seed <= 15; seed++) {
+        await yieldToEventLoop();
         const { stats } = runCpuGame(n, seed * 31 + n);
         kiri += stats.kiri;
         overFesta += stats.overFesta;
@@ -93,11 +97,12 @@ describe('CPUが8切り・オーバーフェスタを実際に使う', () => {
 });
 
 describe('CPUが同じ数字の場へのフェスタを使う', () => {
-  it('3〜5人の既定ルールで、通常のフェスタでペアの場に同じ数字を足す', () => {
+  it('3〜5人の既定ルールで、通常のフェスタでペアの場に同じ数字を足す', async () => {
     let same = 0;
     let pair = 0;
     for (const n of [3, 4, 5]) {
       for (let seed = 1; seed <= 30; seed++) {
+        await yieldToEventLoop();
         const { stats } = runCpuGame(n, seed * 31 + n);
         same += stats.festaSame;
         pair += stats.festaPair;
@@ -110,11 +115,12 @@ describe('CPUが同じ数字の場へのフェスタを使う', () => {
 });
 
 describe('ラビット8（CPUはそろったらすぐ宣言する）', () => {
-  it('必要な枚数を少なくすると、手番以外・手札構築中の宣言も含めて最後まで止まらずに終わる', () => {
+  it('必要な枚数を少なくすると、手番以外・手札構築中の宣言も含めて最後まで止まらずに終わる', async () => {
     for (const rules of [{ rabbitEightCount: 4 }, { rabbitEightCount: 4, rabbitEightStraight: true }, { rabbitEightCount: 5, rabbitEightWild: false }]) {
       let declared = 0;
       for (const n of [3, 4, 5]) {
         for (let seed = 1; seed <= 20; seed++) {
+          await yieldToEventLoop();
           const { state, stats } = runCpuGame(n, seed * 13 + n, { ...DEFAULT_RULES, ...rules });
           expect(state.phase).toBe('gameOver');
           declared += stats.rabbitEight;
@@ -125,20 +131,26 @@ describe('ラビット8（CPUはそろったらすぐ宣言する）', () => {
     }
   }, 120_000);
 
-  it('既定（8枚）でのラビット8の回数（3〜5人・各100ゲーム）', () => {
+  it('既定（8枚）でのラビット8の回数（3〜5人・各100ゲーム）', async () => {
     let declared = 0;
     for (const n of [3, 4, 5]) {
-      for (let seed = 1; seed <= 100; seed++) declared += runCpuGame(n, seed * 7919 + n).stats.rabbitEight;
+      for (let seed = 1; seed <= 100; seed++) {
+        await yieldToEventLoop();
+        declared += runCpuGame(n, seed * 7919 + n).stats.rabbitEight;
+      }
     }
     console.log(`既定のラビット8：${declared}回（300ゲーム）`);
   }, 120_000);
 });
 
 describe('CPUが4枚以上になった場に同じ枚数の組を出す', () => {
-  it('3〜5人の既定ルールで、オーバーフェスタで4枚以上になった場を同じ枚数の組で上回ることがある', () => {
+  it('3〜5人の既定ルールで、オーバーフェスタで4枚以上になった場を同じ枚数の組で上回ることがある', async () => {
     let bigPlays = 0;
     for (const n of [3, 4, 5]) {
-      for (let seed = 1; seed <= 100; seed++) bigPlays += runCpuGame(n, seed * 7919 + n).stats.bigPlays;
+      for (let seed = 1; seed <= 100; seed++) {
+        await yieldToEventLoop();
+        bigPlays += runCpuGame(n, seed * 7919 + n).stats.bigPlays;
+      }
     }
     expect(bigPlays).toBeGreaterThan(0);
     console.log(`4枚以上の組を出した回数：${bigPlays}回（300ゲーム）`);
@@ -160,8 +172,9 @@ describe('CPUだけで最後まで遊ぶ（オプションを変えて）', () =
     { specialInHand: true, allowedAbilities: ['overFesta'] },
   ];
   for (const v of variants) {
-    it(`${JSON.stringify(v)} でも止まらずに終わる`, () => {
+    it(`${JSON.stringify(v)} でも止まらずに終わる`, async () => {
       for (let seed = 1; seed <= 20; seed++) {
+        await yieldToEventLoop();
         const { state } = runCpuGame(3 + (seed % 3), seed, { ...DEFAULT_RULES, ...v });
         expect(state.phase).toBe('gameOver');
       }

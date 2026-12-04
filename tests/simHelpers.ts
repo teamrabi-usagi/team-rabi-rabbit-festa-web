@@ -120,3 +120,11 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
   stats.rounds++;
   return { state: s, stats };
 }
+
+/**
+ * タイマー1回分だけイベントループに返す。CPUだけのゲームを続けて回すテストは同期処理が長いので、
+ * 1ゲームごとにこれを await して vitest との通信（onTaskUpdate）が止まらないようにする。
+ */
+export function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
