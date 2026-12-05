@@ -43,7 +43,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     );
   setEightCutCard(eightCutCardId(settings.rules.eightCutCard));
   let state = makeState();
-  const ui: UiState = { selected: [], wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1 };
+  const ui: UiState = { selected: [], wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1, summaryBack: false };
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   // デバッグ・確認用（Playwright などから状態を読む）
@@ -223,6 +223,15 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       }
       case 'festa':
         human({ type: 'festa', card: ui.selected[0] as CardId });
+        return;
+      case 'summary-open':
+        ui.dialog = 'summary';
+        ui.summaryBack = false;
+        render();
+        return;
+      case 'summary-flip':
+        ui.summaryBack = !ui.summaryBack;
+        render();
         return;
       case 'special-open':
         ui.dialog = 'special';

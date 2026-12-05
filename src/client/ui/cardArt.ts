@@ -404,3 +404,92 @@ export function directionCardSvg(side: DirectionSide): string {
     `card-direction direction-${side}`,
   );
 }
+
+/** サマリーカードの面。表＝特殊カードの4つの能力、裏＝手番でできること・ラビット8・8切りつきの8。 */
+export type SummarySide = 'front' | 'back';
+
+const SUMMARY_JP = `font-family="'Hiragino Sans','Yu Gothic',sans-serif"`;
+const SUMMARY_INK = '#311b92';
+
+/** 説明文（1行ずつ）。 */
+function summaryLines(x: number, y: number, lines: readonly string[], size = 4.9, step = 6.1, fill = SUMMARY_INK): string {
+  return lines.map((t, i) => `<text x="${x}" y="${(y + i * step).toFixed(2)}" font-size="${size}" font-weight="700" fill="${fill}" ${SUMMARY_JP}>${t}</text>`).join('');
+}
+
+/** 1項目：薄い紫の板に、アイコン・見出し・説明。h は板の高さ。 */
+function summaryRow(y: number, h: number, icon: string, title: string, lines: readonly string[]): string {
+  return `
+    <rect x="6" y="${y}" width="88" height="${h}" rx="4" fill="#f3e5f5" stroke="#ce93d8" stroke-width="0.6"/>
+    <g transform="translate(12.5 ${y + 6}) scale(0.5) translate(-12.5 ${-(y + 6)})">${icon}</g>
+    <text x="20" y="${y + 8.2}" font-size="6.6" font-weight="900" fill="#6a1b9a" ${SUMMARY_JP}>${title}</text>
+    ${summaryLines(9, y + 14.6, lines)}`;
+}
+
+/** サマリーカードの小さなうさぎ（王冠つき。特殊カードと同じ顔）。 */
+function summaryRabbit(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y}) scale(0.34) translate(-50 -60)">
+      <ellipse cx="42" cy="44" rx="6" ry="15" fill="#fff8e1" stroke="#ffca28" stroke-width="1.5" transform="rotate(-12 42 58)"/>
+      <ellipse cx="58" cy="44" rx="6" ry="15" fill="#fff8e1" stroke="#ffca28" stroke-width="1.5" transform="rotate(12 58 58)"/>
+      <ellipse cx="50" cy="66" rx="16" ry="13.5" fill="#fff8e1" stroke="#ffca28" stroke-width="1.5"/>
+      <path d="M39 51l3 -8l4 5l4 -8l4 8l4 -5l3 8z" fill="#ffca28" stroke="#ff8f00" stroke-width="1"/>
+      <path d="${starPath(44, 64, 3.2, 1.4)}" fill="#7b1fa2"/>
+      <path d="${starPath(56, 64, 3.2, 1.4)}" fill="#7b1fa2"/>
+      <path d="M46 71q4 4 8 0" stroke="#7b1fa2" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    </g>`;
+}
+
+/** 番号つきの丸（裏の「手番でできること」）。 */
+function summaryNumber(n: number, x: number, y: number): string {
+  return `<circle cx="${x}" cy="${y}" r="3.1" fill="#7b1fa2"/><text x="${x}" y="${y + 1.8}" text-anchor="middle" font-size="4.6" font-weight="900" fill="#fff" font-family="Arial,sans-serif">${n}</text>`;
+}
+
+/** ラビット8のアイコン：うさぎの顔に「8」。 */
+function iconRabbitEight(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.5"/><ellipse cx="-3.4" cy="-6" rx="2.2" ry="5" fill="#fff" stroke="#ef6c00" stroke-width="1"/><ellipse cx="3.4" cy="-6" rx="2.2" ry="5" fill="#fff" stroke="#ef6c00" stroke-width="1"/><circle cy="2" r="5.6" fill="#fff" stroke="#ef6c00" stroke-width="1"/><text y="4.6" text-anchor="middle" font-size="8" font-weight="900" fill="#e65100" font-family="Arial,sans-serif">8</text></g>`;
+}
+
+/**
+ * サマリーカード（1人1枚、手元に置く）。特殊カードと同じ紫と金の枠。小さくても読めるよう、説明は薄い紫の板に濃い字で書く。
+ * - 表：特殊カードの4つの能力（アイコンは特殊カードと同じ）と共通の決まり。
+ * - 裏：手番でできること・ラビット8・8切りつきの8。
+ */
+export function summaryCardSvg(side: SummarySide): string {
+  const g = nextId('sum');
+  const head = side === 'front' ? 'サマリー　特殊カード' : 'サマリー　手番と役';
+  const frame = `
+    <defs>
+      <linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#4a148c"/>
+        <stop offset="0.55" stop-color="#6a1b9a"/>
+        <stop offset="1" stop-color="#283593"/>
+      </linearGradient>
+    </defs>
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="url(#${g})" stroke="#ffca28" stroke-width="3"/>
+    ${summaryRabbit(13, 15.5)}
+    <text x="56" y="15" text-anchor="middle" font-size="7.2" font-weight="900" fill="#ffd54f" ${SUMMARY_JP}>${head}</text>`;
+  if (side === 'front') {
+    return svg(
+      `${frame}
+      ${summaryRow(20, 22, iconKiri(12.5, 26), '8切り', ['場が1枚出しなら何にでも出せる。', '場を流して自分から出す。'])}
+      ${summaryRow(44, 22, iconRevolution(12.5, 50), '革命', ['強さが逆になる（数字が小さいほど', '強い）。続けて出してもよい。'])}
+      ${summaryRow(68, 28, iconWild(12.5, 74), 'ワイルド', ['どのカードの代わりにもなる。', '組の一番大きい数字の代わりは', '不可。1枚だけでは出せない。'])}
+      ${summaryRow(98, 22, iconOverFesta(12.5, 104), 'オーバーフェスタ', ['場を強くする向きに、連番か', '同じ数字を何枚でも足せる。'])}
+      ${summaryLines(50, 127, ['1人1回、使うときに1つ選ぶ。', 'どれで上がってもよい。'], 5, 5.8, '#fff8e1').replace(/<text /g, '<text text-anchor="middle" ')}
+    `,
+      'card-summary summary-front',
+    );
+  }
+  return svg(
+    `${frame}
+    <rect x="6" y="20" width="88" height="62" rx="4" fill="#f3e5f5" stroke="#ce93d8" stroke-width="0.6"/>
+    <text x="9" y="27" font-size="6.4" font-weight="900" fill="#6a1b9a" ${SUMMARY_JP}>手番でできること（1つ）</text>
+    ${summaryNumber(1, 12, 31.5)}${summaryLines(17, 33.2, ['出す：場を上回る組を出す', '（同じ型・同じ枚数）'], 4.9, 5.6)}
+    ${summaryNumber(2, 12, 43)}${summaryLines(17, 44.7, ['フェスタ：場に1枚足す', '（場が3枚未満のとき）', '手札が1枚のときはできない', '（フェスタでは上がれない）'], 4.9, 5.6)}
+    ${summaryNumber(3, 12, 65.4)}${summaryLines(17, 67.1, ['特殊カード：表を見る', '（オーバーフェスタは上がれる）'], 4.9, 5.6)}
+    ${summaryNumber(4, 12, 76.6)}${summaryLines(17, 78.3, ['パス：山札から1枚引く'], 4.9, 5.6)}
+    ${summaryRow(84, 22, iconRabbitEight(12.5, 90), 'ラビット8', ['同じ数字8枚以上で、いつでも', '宣言して上がり。'])}
+    ${summaryRow(108, 22, iconKiri(12.5, 114), '8切りつきの8', ['一番弱い8（★64）。出すと場を', '流して自分から出す。'])}
+  `,
+    'card-summary summary-back',
+  );
+}

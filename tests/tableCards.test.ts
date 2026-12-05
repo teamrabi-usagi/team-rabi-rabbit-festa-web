@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, startNextRound, type Action } from '../src/shared/game/engine.js';
 import type { GameState } from '../src/shared/game/state.js';
 import { toPlayerView } from '../src/shared/game/view.js';
-import { directionCardSvg, directionSide } from '../src/client/ui/cardArt.js';
+import { directionCardSvg, directionSide, specialCardSvg, summaryCardSvg } from '../src/client/ui/cardArt.js';
 import { card, playState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
 
@@ -60,5 +60,30 @@ describe('強さの向きカード', () => {
     expect(r.ok).toBe(true);
     expect(s.phase).toBe('build');
     expect(sideFor(s)).toBe('front');
+  });
+});
+
+describe('サマリーカード', () => {
+  const text = (svg: string): string => [...svg.matchAll(/>([^<>]+)</g)].map((m) => m[1]).join('');
+
+  it('表：特殊カードの4つの能力と共通の決まり（アイコンは特殊カードと同じ）', () => {
+    const front = summaryCardSvg('front');
+    const t = text(front);
+    for (const w of ['8切り', '革命', 'ワイルド', 'オーバーフェスタ', '1人1回', 'どれで上がってもよい']) expect(t).toContain(w);
+    expect(t).toContain('数字が小さいほど');
+    expect(t).toContain('1枚だけでは出せない');
+    // 特殊カードと同じアイコン（8切りの赤い斜線・革命の矢印）
+    expect(specialCardSvg()).toContain('M-8 7L8 -7');
+    expect(front).toContain('M-8 7L8 -7');
+    expect(front).toContain('M-5.5 -2a6 6 0 0 1 10 -3');
+  });
+
+  it('裏：手番でできること（フェスタは手札1枚ではできない）・ラビット8・8切りつきの8（★64）', () => {
+    const t = text(summaryCardSvg('back'));
+    for (const w of ['出す', 'フェスタ', '特殊カード', 'パス：山札から1枚引く', 'ラビット8', '同じ数字8枚以上', '8切りつきの8', '★64']) expect(t).toContain(w);
+    expect(t).toContain('手札が1枚のときはできない');
+    expect(t).toContain('フェスタでは上がれない');
+    // 表の「どれで上がってもよい」と食い違わないよう、オーバーフェスタは上がれることも書く
+    expect(t).toContain('オーバーフェスタは上がれる');
   });
 });

@@ -10,10 +10,10 @@ import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combo
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
 import type { AbilityAvailability, OverFestaOptions, RabbitEightMatch } from '../../shared/game/engine.js';
 import type { FieldState, LogEntry } from '../../shared/game/state.js';
-import { cardBackSvg, cardFaceSvg, directionCardSvg, directionSide, specialCardSvg, wildFaceSvg } from './cardArt.js';
+import { cardBackSvg, cardFaceSvg, directionCardSvg, directionSide, specialCardSvg, summaryCardSvg, wildFaceSvg } from './cardArt.js';
 import type { Speed } from './settings.js';
 
-export type Dialog = null | 'special' | 'pass';
+export type Dialog = null | 'special' | 'pass' | 'summary';
 
 export interface UiState {
   selected: CardId[];
@@ -24,6 +24,8 @@ export interface UiState {
   skipping: boolean;
   /** 演出を見終えたラビット8の宣言（RabbitEightDeclaration.seq）。 */
   rabbitShown: number;
+  /** サマリーカードの大きな表示で裏を見ている。 */
+  summaryBack: boolean;
 }
 
 export interface Controls {
@@ -181,6 +183,25 @@ function handView(v: PlayerView, ui: UiState, c: Controls): string {
     })
     .join('');
   return `<div class="hand" data-testid="hand">${cards || '<div class="muted">手札なし</div>'}</div>`;
+}
+
+/** 手元のサマリーカード（クリックで大きく表示）。 */
+function mySummary(): string {
+  return `<div class="my-summary">
+    <button class="card small" data-act="summary-open" data-testid="summary-btn" title="サマリーカード（クリックで大きく表示）">${summaryCardSvg('front')}</button>
+    <div class="muted">サマリー</div>
+  </div>`;
+}
+
+/** サマリーカードを大きく表示する。カードか「裏返す」で表と裏を切りかえる。 */
+function summaryDialog(ui: UiState): string {
+  const side = ui.summaryBack ? 'back' : 'front';
+  return modal(
+    `<h2>サマリーカード <span class="muted">${ui.summaryBack ? '裏：手番でできること・ラビット8・8切りつきの8' : '表：特殊カードの4つの能力'}</span></h2>
+     <button class="card summary-big" data-act="summary-flip" data-testid="summary-big" data-side="${side}" title="クリックで裏返す">${summaryCardSvg(side)}</button>
+     <div class="action-row"><button class="primary" data-act="summary-flip" data-testid="summary-flip">裏返す（${ui.summaryBack ? '表' : '裏'}を見る）</button><button data-act="close" data-testid="summary-close">閉じる</button></div>`,
+    'summary-dialog',
+  );
 }
 
 function mySpecial(v: PlayerView, me: PublicPlayerView, c: Controls, ui: UiState): string {
@@ -465,6 +486,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   else if (v.phase === 'gameOver') dialog = gameOverDialog(v);
   else if (ui.dialog === 'special') dialog = specialDialog(v, c);
   else if (ui.dialog === 'pass') dialog = passDialog(v, c);
+  else if (ui.dialog === 'summary') dialog = summaryDialog(ui);
 
   root.innerHTML = `
   <div class="table ${v.revolution ? 'revolution' : ''}">
@@ -487,7 +509,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
       <div class="me-info">
         <div class="pname">${esc(me.name)} ${v.parent === me.index ? '<span class="tag parent">親</span>' : ''} ${c.myTurn ? '<span class="tag turn-tag">あなたの番</span>' : ''}</div>
         <div>${hearts(me.lives, v.options.startingLives)} 手札 <b>${me.handCount}</b>枚 ${statusOf(v, me)}</div>
-        ${mySpecial(v, me, c, ui)}
+        <div class="my-cards">${mySpecial(v, me, c, ui)}${mySummary()}</div>
         ${rabbitEightButton(v, c)}
       </div>
       <div class="me-main">
