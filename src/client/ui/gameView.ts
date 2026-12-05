@@ -139,7 +139,7 @@ function directionView(v: PlayerView): string {
   const side = directionSide(v.revolution);
   return `
     <div class="direction">
-      <button class="card direction-card ${flipping ? 'flipping' : ''}" data-act="direction-skip" data-testid="direction-card" data-side="${side}" ${flipping ? `style="animation-delay:-${elapsed}ms"` : ''} title="強さの向きカード：${v.revolution ? '裏（革命中）。数字が小さいほど強い' : '表（ふだん）。数字が大きいほど強い'}">${directionCardSvg(side)}</button>
+      <button class="card direction-card ${flipping ? 'flipping' : ''}" data-act="direction-skip" data-testid="direction-card" data-side="${side}" ${flipping ? `style="animation-delay:-${elapsed}ms"` : ''} title="強さの向きカード：${v.revolution ? '裏（革命中）。★79＜★1（★が小さいほど強い）' : '表（ふだん）。★1＜★79（★が大きいほど強い）'}">${directionCardSvg(side)}</button>
       <div class="pile-label">${v.revolution ? '<b class="rev-text">裏：革命中</b>' : '表：ふだん'}</div>
     </div>`;
 }

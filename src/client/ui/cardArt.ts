@@ -6,7 +6,7 @@
  * - 裏面：うさぎの紋章と小さなうさぎの模様。
  */
 
-import { MIN_NUMBER, cardNumber, cardStar, countOfNumber, eightCutCardId } from '../../shared/rules/cards.js';
+import { DECK_SIZE, MIN_NUMBER, cardNumber, cardStar, countOfNumber, eightCutCardId } from '../../shared/rules/cards.js';
 import type { CardId } from '../../shared/types.js';
 import { DEFAULT_RULES } from '../../shared/types.js';
 
@@ -360,22 +360,25 @@ function directionRabbit(x: number, y: number, s: number, fur: string, ink: stri
 }
 
 /**
- * 強さの向きカード（1枚・裏表）。今どちらの向きに強いかを示す。右側がいつも強い側。
- * - 表（ふだん）：左に1、右に13。落ち着いた青。
- * - 裏（革命中）：左に13、右に1。革命らしい赤。
- * 左上と右下（180度回転）に同じ「弱＜強」の小さな表示。
+ * 強さの向きカード（1枚・裏表）。今どちらの向きに強いかを★（点数）で示す。右側がいつも強い側。
+ * - 表（ふだん）：左に★1、右に★79（★が大きいほど強い）。落ち着いた青。
+ * - 裏（革命中）：左に★79、右に★1（★が小さいほど強い）。革命らしい赤。
+ * ★は通常カードと同じ星のマーク（中に数字）。左上と右下（180度回転）に同じ「弱＜強」の小さな表示。
  */
 export function directionCardSvg(side: DirectionSide): string {
   const back = side === 'back';
-  const [weak, strong] = back ? [13, 1] : [1, 13];
+  const [weak, strong] = back ? [DECK_SIZE, 1] : [1, DECK_SIZE];
   const g = nextId('dir');
   const c = back
-    ? { from: '#e53935', to: '#7f0000', frame: '#ffca28', ink: '#fff8e1', sub: '#ffe082', chev: '#ffd54f', fur: '#fff3e0', plate: 'rgba(0,0,0,0.22)' }
-    : { from: '#e3f2fd', to: '#b3cde6', frame: '#1e4e79', ink: '#16324f', sub: '#2f5f8a', chev: '#1e88e5', fur: '#ffffff', plate: 'rgba(255,255,255,0.6)' };
-  const font = `font-family="'Arial Rounded MT Bold','Hiragino Maru Gothic ProN',Arial,sans-serif"`;
+    ? { from: '#e53935', to: '#7f0000', frame: '#ffca28', ink: '#fff8e1', sub: '#ffe082', chev: '#ffd54f', fur: '#fff3e0', plate: 'rgba(0,0,0,0.22)', star: '#7f0000' }
+    : { from: '#e3f2fd', to: '#b3cde6', frame: '#1e4e79', ink: '#16324f', sub: '#2f5f8a', chev: '#1e88e5', fur: '#ffffff', plate: 'rgba(255,255,255,0.6)', star: '#16324f' };
   const jp = `font-family="'Hiragino Sans','Yu Gothic',sans-serif"`;
   const chevron = (x: number): string => `<path d="M${x + 5} 45l-6 7l6 7" fill="none" stroke="${c.chev}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const corner = `<text x="9" y="17" font-size="9" font-weight="900" fill="${c.ink}" ${font}>${weak}＜${strong}</text>`;
+  /** 通常カードの左上と同じ「★（中に数字）」。R は星の大きさ（通常カードは13）。 */
+  const star = (x: number, y: number, R: number, n: number): string =>
+    `<path d="${starPath(x, y, R, R * 0.485)}" fill="#ffd54f" stroke="${c.star}" stroke-width="${((1.2 * R) / 13).toFixed(2)}" stroke-linejoin="round"/>` +
+    `<text class="dir-star" x="${x}" y="${(y + (3.6 * R) / 13).toFixed(2)}" text-anchor="middle" font-size="${(((n >= 10 ? 10 : 11) * R) / 13).toFixed(2)}" font-weight="900" fill="#4e342e" font-family="Arial,sans-serif">${n}</text>`;
+  const corner = `${star(14, 15.5, 8.5, weak)}<text x="26.5" y="18.5" text-anchor="middle" font-size="8" font-weight="900" fill="${c.ink}" ${jp}>＜</text>${star(39, 15.5, 8.5, strong)}`;
   return svg(
     `
     <defs>
@@ -388,9 +391,9 @@ export function directionCardSvg(side: DirectionSide): string {
     <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="none" stroke="${c.frame}" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>
     <text x="50" y="31" text-anchor="middle" font-size="9" font-weight="900" fill="${c.sub}" ${jp}>強さの向き</text>
     <rect x="7" y="37" width="86" height="30" rx="8" fill="${c.plate}"/>
-    <text x="${weak >= 10 ? 19 : 17}" y="60" text-anchor="middle" font-size="${weak >= 10 ? 18 : 22}" ${weak >= 10 ? 'textLength="22" lengthAdjust="spacingAndGlyphs"' : ''} font-weight="900" fill="${c.ink}" ${font}>${weak}</text>
+    ${star(21, 52, 14.5, weak)}
     ${chevron(38)}${chevron(48)}${chevron(58)}
-    <text x="${strong >= 10 ? 81 : 83}" y="60" text-anchor="middle" font-size="${strong >= 10 ? 18 : 22}" ${strong >= 10 ? 'textLength="22" lengthAdjust="spacingAndGlyphs"' : ''} font-weight="900" fill="${c.ink}" ${font}>${strong}</text>
+    ${star(79, 52, 14.5, strong)}
     ${directionRabbit(19, 90, 0.62, c.fur, c.frame, false)}
     <path d="M32 88h28" stroke="${c.chev}" stroke-width="2" stroke-dasharray="3 3" stroke-linecap="round"/>
     <path d="M60 83l6 5l-6 5z" fill="${c.chev}"/>

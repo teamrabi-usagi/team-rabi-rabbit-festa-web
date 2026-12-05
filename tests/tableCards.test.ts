@@ -17,19 +17,21 @@ function sideFor(s: GameState, p = 0): 'front' | 'back' {
 }
 
 describe('強さの向きカード', () => {
-  it('表は「1＜…＜13」（左に1・右に13）、裏は「13＜…＜1」（左に13・右に1）', () => {
+  it('表は「★1 ＜＜＜ ★79」（左に★1・右に★79）、裏は「★79 ＜＜＜ ★1」（左に★79・右に★1）', () => {
     const front = directionCardSvg('front');
     const back = directionCardSvg('back');
     expect(front).toContain('direction-front');
     expect(back).toContain('direction-back');
-    // 左上と右下（180度回転）に同じ表示
-    expect(front.match(/1＜13/g)).toHaveLength(2);
-    expect(back.match(/13＜1</g)).toHaveLength(2);
-    expect(front).toMatch(/<g transform="rotate\(180 [^"]*"><text[^>]*>1＜13</);
-    // 大きな数字：表は左が1・右が13、裏は逆
-    const bigNumbers = (svg: string): number[] => [...svg.matchAll(/font-size="(?:18|22)"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
-    expect(bigNumbers(front)).toEqual([1, 13]);
-    expect(bigNumbers(back)).toEqual([13, 1]);
+    // ★のマーク（中に数字）：大きな表示・左上・右下（180度回転）の順に、どれも「弱い側, 強い側」
+    const stars = (svg: string): number[] => [...svg.matchAll(/class="dir-star"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
+    expect(stars(front)).toEqual([1, 79, 1, 79, 1, 79]);
+    expect(stars(back)).toEqual([79, 1, 79, 1, 79, 1]);
+    // 通常カードと同じ黄色の星（中の数字ごとに1つ）
+    expect(front.match(/fill="#ffd54f"/g)).toHaveLength(6);
+    expect(front).toMatch(/<g transform="rotate\(180 [^"]*"><path[^>]*\/><text class="dir-star"[^>]*>1<\/text><text[^>]*>＜</);
+    // カードの数字（13）では示さない
+    expect(front).not.toMatch(/>13</);
+    expect(back).not.toMatch(/>13</);
     expect(front).toContain('ふだん');
     expect(back).toContain('革命中');
   });
