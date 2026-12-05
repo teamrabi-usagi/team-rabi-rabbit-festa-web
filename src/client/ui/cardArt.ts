@@ -339,3 +339,68 @@ export function cardBackSvg(): string {
     'card-back',
   );
 }
+
+/** 強さの向きカードの向き。表＝ふだん（1＜…＜13）、裏＝革命中（13＜…＜1）。 */
+export type DirectionSide = 'front' | 'back';
+
+export function directionSide(revolution: boolean): DirectionSide {
+  return revolution ? 'back' : 'front';
+}
+
+/** 強さの向きカードの小さなうさぎの顔（s は大きさ）。 */
+function directionRabbit(x: number, y: number, s: number, fur: string, ink: string, crown: boolean): string {
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    <ellipse cx="-5" cy="-15" rx="3.6" ry="9.5" fill="${fur}" stroke="${ink}" stroke-width="1.4" transform="rotate(-10 -5 -7)"/>
+    <ellipse cx="5" cy="-15" rx="3.6" ry="9.5" fill="${fur}" stroke="${ink}" stroke-width="1.4" transform="rotate(10 5 -7)"/>
+    <ellipse cx="0" cy="0" rx="11" ry="9.5" fill="${fur}" stroke="${ink}" stroke-width="1.4"/>
+    <circle cx="-4" cy="-1" r="1.6" fill="#3b2a2a"/><circle cx="4" cy="-1" r="1.6" fill="#3b2a2a"/>
+    <path d="M-1.5 2.5h3l-1.5 1.8z" fill="#f06292"/>
+    ${crown ? '<path d="M-8 -13l2 -7l3 4l3 -6l3 6l3 -4l2 7z" fill="#ffca28" stroke="#b8860b" stroke-width="0.9" stroke-linejoin="round"/>' : ''}
+  </g>`;
+}
+
+/**
+ * 強さの向きカード（1枚・裏表）。今どちらの向きに強いかを示す。右側がいつも強い側。
+ * - 表（ふだん）：左に1、右に13。落ち着いた青。
+ * - 裏（革命中）：左に13、右に1。革命らしい赤。
+ * 左上と右下（180度回転）に同じ「弱＜強」の小さな表示。
+ */
+export function directionCardSvg(side: DirectionSide): string {
+  const back = side === 'back';
+  const [weak, strong] = back ? [13, 1] : [1, 13];
+  const g = nextId('dir');
+  const c = back
+    ? { from: '#e53935', to: '#7f0000', frame: '#ffca28', ink: '#fff8e1', sub: '#ffe082', chev: '#ffd54f', fur: '#fff3e0', plate: 'rgba(0,0,0,0.22)' }
+    : { from: '#e3f2fd', to: '#b3cde6', frame: '#1e4e79', ink: '#16324f', sub: '#2f5f8a', chev: '#1e88e5', fur: '#ffffff', plate: 'rgba(255,255,255,0.6)' };
+  const font = `font-family="'Arial Rounded MT Bold','Hiragino Maru Gothic ProN',Arial,sans-serif"`;
+  const jp = `font-family="'Hiragino Sans','Yu Gothic',sans-serif"`;
+  const chevron = (x: number): string => `<path d="M${x + 5} 45l-6 7l6 7" fill="none" stroke="${c.chev}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const corner = `<text x="9" y="17" font-size="9" font-weight="900" fill="${c.ink}" ${font}>${weak}＜${strong}</text>`;
+  return svg(
+    `
+    <defs>
+      <linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="${c.from}"/>
+        <stop offset="1" stop-color="${c.to}"/>
+      </linearGradient>
+    </defs>
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="url(#${g})" stroke="${c.frame}" stroke-width="3"/>
+    <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="none" stroke="${c.frame}" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>
+    <text x="50" y="31" text-anchor="middle" font-size="9" font-weight="900" fill="${c.sub}" ${jp}>強さの向き</text>
+    <rect x="7" y="37" width="86" height="30" rx="8" fill="${c.plate}"/>
+    <text x="${weak >= 10 ? 19 : 17}" y="60" text-anchor="middle" font-size="${weak >= 10 ? 18 : 22}" ${weak >= 10 ? 'textLength="22" lengthAdjust="spacingAndGlyphs"' : ''} font-weight="900" fill="${c.ink}" ${font}>${weak}</text>
+    ${chevron(38)}${chevron(48)}${chevron(58)}
+    <text x="${strong >= 10 ? 81 : 83}" y="60" text-anchor="middle" font-size="${strong >= 10 ? 18 : 22}" ${strong >= 10 ? 'textLength="22" lengthAdjust="spacingAndGlyphs"' : ''} font-weight="900" fill="${c.ink}" ${font}>${strong}</text>
+    ${directionRabbit(19, 90, 0.62, c.fur, c.frame, false)}
+    <path d="M32 88h28" stroke="${c.chev}" stroke-width="2" stroke-dasharray="3 3" stroke-linecap="round"/>
+    <path d="M60 83l6 5l-6 5z" fill="${c.chev}"/>
+    ${directionRabbit(80, 91, 0.9, c.fur, c.frame, true)}
+    <text x="19" y="107" text-anchor="middle" font-size="6.5" font-weight="700" fill="${c.sub}" ${jp}>弱い</text>
+    <text x="80" y="107" text-anchor="middle" font-size="6.5" font-weight="700" fill="${c.sub}" ${jp}>強い</text>
+    <text x="50" y="119" text-anchor="middle" font-size="${back ? 10 : 9}" font-weight="900" fill="${c.ink}" ${jp}>${back ? '革命中！' : 'ふだん'}</text>
+    <g>${corner}</g>
+    <g transform="rotate(180 ${W / 2} ${H / 2})">${corner}</g>
+  `,
+    `card-direction direction-${side}`,
+  );
+}

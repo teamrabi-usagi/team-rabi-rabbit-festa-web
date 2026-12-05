@@ -4,7 +4,7 @@
 
 import { allCardIds, cardNumber, eightCutCardId } from '../../shared/rules/cards.js';
 import type { RuleOptions } from '../../shared/types.js';
-import { cardBackSvg, cardFaceSvg, setEightCutCard, specialCardSvg, wildFaceSvg } from './cardArt.js';
+import { cardBackSvg, cardFaceSvg, directionCardSvg, setEightCutCard, specialCardSvg, wildFaceSvg } from './cardArt.js';
 
 export function renderGallery(root: HTMLElement, rules: RuleOptions): void {
   const cutId = eightCutCardId(rules.eightCutCard);
@@ -21,11 +21,13 @@ export function renderGallery(root: HTMLElement, rules: RuleOptions): void {
   const cut = cutId !== null && !firstOfEach.includes(cutId) ? `<div class="card gallery-card" data-testid="eight-cut-card">${cardFaceSvg(cutId)}</div>` : '';
   root.innerHTML = `
   <div class="start gallery">
-    <h1>ラビットエイト カード一覧 <small>数字1〜13（各数字の一番強い1枚。数字が大きいほど強い）・8切りつきの8・特殊カード・場に出たワイルド・裏面</small></h1>
+    <h1>ラビットエイト カード一覧 <small>数字1〜13（各数字の一番強い1枚。数字が大きいほど強い）・8切りつきの8・特殊カード・場に出たワイルド・裏面・強さの向きカード（表＝ふだん・裏＝革命中）</small></h1>
     <div class="gallery-grid">${cards}${cut}
       <div class="card gallery-card">${specialCardSvg()}</div>
       <div class="card gallery-card">${wildFaceSvg(6)}</div>
       <div class="card gallery-card">${cardBackSvg()}</div>
+      <div class="card gallery-card" data-testid="direction-front">${directionCardSvg('front')}</div>
+      <div class="card gallery-card" data-testid="direction-back">${directionCardSvg('back')}</div>
     </div>
     <p><a href="./" style="color:#ffe082">開始画面へ</a></p>
   </div>`;

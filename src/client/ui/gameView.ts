@@ -10,7 +10,7 @@ import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combo
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
 import type { AbilityAvailability, OverFestaOptions, RabbitEightMatch } from '../../shared/game/engine.js';
 import type { FieldState, LogEntry } from '../../shared/game/state.js';
-import { cardBackSvg, cardFaceSvg, specialCardSvg, wildFaceSvg } from './cardArt.js';
+import { cardBackSvg, cardFaceSvg, directionCardSvg, directionSide, specialCardSvg, wildFaceSvg } from './cardArt.js';
 import type { Speed } from './settings.js';
 
 export type Dialog = null | 'special' | 'pass';
@@ -110,6 +110,35 @@ function fieldView(v: PlayerView): string {
     <div class="field">
       <div class="field-cards ${f.cards.length > 3 ? 'many' : ''} ${f.cards.length > 7 ? 'huge' : ''}" data-testid="field-cards">${cards}</div>
       <div class="field-label"><b>${desc}</b>　強さ ★${f.strength}　<span class="muted">出した人：${owner ? esc(owner.name) : ''}・パス${v.passCount}</span></div>
+    </div>`;
+}
+
+/** 強さの向きカードの裏返しの長さ（ミリ秒）。 */
+export const DIRECTION_FLIP_MS = 600;
+/** 最後に描いた強さの向き（null＝まだ描いていない）と、裏返しが始まった時刻。 */
+let shownRevolution: boolean | null = null;
+let flipStartedAt = 0;
+
+/** 強さの向きカードの裏返しを飛ばす（カードをクリックしたとき）。 */
+export function skipDirectionFlip(): void {
+  flipStartedAt = 0;
+}
+
+/**
+ * 場のそばの「強さの向きカード」。革命で裏返り、もう一度の革命・次のラウンドで表に戻る。
+ * 向きが変わったら短い裏返しの動きを付ける。描き直しても動きが途中から続くよう、経過時間だけ animation-delay を負にする。
+ */
+function directionView(v: PlayerView): string {
+  const now = Date.now();
+  if (shownRevolution !== null && shownRevolution !== v.revolution) flipStartedAt = now;
+  shownRevolution = v.revolution;
+  const elapsed = now - flipStartedAt;
+  const flipping = elapsed < DIRECTION_FLIP_MS;
+  const side = directionSide(v.revolution);
+  return `
+    <div class="direction">
+      <button class="card direction-card ${flipping ? 'flipping' : ''}" data-act="direction-skip" data-testid="direction-card" data-side="${side}" ${flipping ? `style="animation-delay:-${elapsed}ms"` : ''} title="強さの向きカード：${v.revolution ? '裏（革命中）。数字が小さいほど強い' : '表（ふだん）。数字が大きいほど強い'}">${directionCardSvg(side)}</button>
+      <div class="pile-label">${v.revolution ? '<b class="rev-text">裏：革命中</b>' : '表：ふだん'}</div>
     </div>`;
 }
 
@@ -451,6 +480,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
     <section class="center">
       ${pileView(v)}
       ${fieldView(v)}
+      ${directionView(v)}
     </section>
     ${logView(v.log, v)}
     <section class="me ${c.myTurn ? 'turn' : ''}" style="--pc:${PLAYER_COLORS[me.index % 5]}">

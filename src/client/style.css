@@ -392,6 +392,39 @@ button.card:hover:not(:disabled) {
 .field-label .muted {
   color: #d7ccc8;
 }
+/* 強さの向きカード（場のそば）。革命で裏返る */
+.direction {
+  text-align: center;
+  color: #fdf6ea;
+  perspective: 600px;
+}
+.card.direction-card {
+  width: 112px;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+.card.direction-card.flipping {
+  animation: dir-flip 0.6s ease-out both;
+}
+@keyframes dir-flip {
+  0% {
+    transform: rotateY(-90deg) scale(1.08);
+  }
+  60% {
+    transform: rotateY(12deg) scale(1.08);
+  }
+  100% {
+    transform: rotateY(0deg) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.direction-card.flipping {
+    animation: none;
+  }
+}
+.rev-text {
+  color: #ff8a80;
+}
 
 .log {
   grid-area: log;

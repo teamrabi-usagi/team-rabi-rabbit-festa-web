@@ -23,7 +23,7 @@ import { seededRng } from '../shared/rules/rng.js';
 import { MAX_LEAD_SIZE } from '../shared/rules/combos.js';
 import { eightCutCardId } from '../shared/rules/cards.js';
 import { setEightCutCard } from './ui/cardArt.js';
-import { pendingRabbitEight, renderGame, type Controls, type UiState } from './ui/gameView.js';
+import { pendingRabbitEight, renderGame, skipDirectionFlip, type Controls, type UiState } from './ui/gameView.js';
 import { CPU_NAMES, SPEED_MS, type AppSettings, type Speed } from './ui/settings.js';
 
 const HUMAN = 0;
@@ -181,6 +181,10 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     if (el === null || (el as HTMLButtonElement).disabled) return;
     const act = el.dataset.act;
     switch (act) {
+      case 'direction-skip':
+        skipDirectionFlip();
+        render();
+        return;
       case 'card': {
         if (!isMyTurn()) return;
         const id = Number(el.dataset.id);

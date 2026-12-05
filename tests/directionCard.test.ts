@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { applyAction, createGame, startNextRound, type Action } from '../src/shared/game/engine.js';
+import type { GameState } from '../src/shared/game/state.js';
+import { toPlayerView } from '../src/shared/game/view.js';
+import { directionCardSvg, directionSide } from '../src/client/ui/cardArt.js';
+import { card, playState } from './cardHelpers.js';
+import { seededRng } from './rng.js';
+
+function act(s: GameState, p: number, a: Action): void {
+  const r = applyAction(s, p, a, seededRng(7));
+  if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+}
+
+/** プレイヤー p から見た強さの向きカードの面。 */
+function sideFor(s: GameState, p = 0): 'front' | 'back' {
+  return directionSide(toPlayerView(s, p).revolution);
+}
+
+describe('強さの向きカード', () => {
+  it('表は「1＜…＜13」（左に1・右に13）、裏は「13＜…＜1」（左に13・右に1）', () => {
+    const front = directionCardSvg('front');
+    const back = directionCardSvg('back');
+    expect(front).toContain('direction-front');
+    expect(back).toContain('direction-back');
+    // 左上と右下（180度回転）に同じ表示
+    expect(front.match(/1＜13/g)).toHaveLength(2);
+    expect(back.match(/13＜1</g)).toHaveLength(2);
+    expect(front).toMatch(/<g transform="rotate\(180 [^"]*"><text[^>]*>1＜13</);
+    // 大きな数字：表は左が1・右が13、裏は逆
+    const bigNumbers = (svg: string): number[] => [...svg.matchAll(/font-size="(?:18|22)"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
+    expect(bigNumbers(front)).toEqual([1, 13]);
+    expect(bigNumbers(back)).toEqual([13, 1]);
+    expect(front).toContain('ふだん');
+    expect(back).toContain('革命中');
+  });
+
+  it('ゲームの最初のラウンドは表', () => {
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], undefined, seededRng(3));
+    expect(sideFor(s)).toBe('front');
+  });
+
+  it('革命で裏返り、もう一度の革命で表に戻る（全員から同じ面に見える）', () => {
+    const s = playState([[card(3, 0), card(10)], [card(8, 0), card(4, 0)], [card(2, 0), card(1, 0)]]);
+    expect(sideFor(s)).toBe('front');
+    act(s, 0, { type: 'play', cards: [card(3, 0)] });
+    act(s, 1, { type: 'special', ability: 'revolution' });
+    for (const p of [0, 1, 2]) expect(sideFor(s, p)).toBe('back');
+    act(s, 1, { type: 'pass', draw: 'deck' });
+    act(s, 2, { type: 'special', ability: 'revolution' });
+    for (const p of [0, 1, 2]) expect(sideFor(s, p)).toBe('front');
+  });
+
+  it('革命中にラウンドが終わっても、次のラウンドの最初は表', () => {
+    const s = playState([[card(3, 0), card(10)], [card(8, 0), card(4, 0)], [card(2, 0), card(1, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(3, 0)] });
+    act(s, 1, { type: 'special', ability: 'revolution' });
+    expect(sideFor(s)).toBe('back');
+    s.phase = 'roundEnd';
+    const r = startNextRound(s, seededRng(9));
+    expect(r.ok).toBe(true);
+    expect(s.phase).toBe('build');
+    expect(sideFor(s)).toBe('front');
+  });
+});
