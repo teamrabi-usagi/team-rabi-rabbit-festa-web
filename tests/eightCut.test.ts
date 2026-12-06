@@ -15,13 +15,14 @@ function act(state: GameState, p: number, action: Parameters<typeof applyAction>
 }
 
 describe('8切りつきの8（eightCutCard）', () => {
-  it("既定は8の中で一番弱いカード（★64）。'strongest' は★68、'off' はなし", () => {
-    expect(DEFAULT_RULES.eightCutCard).toBe('weakest');
+  it("既定はなし（'off'）。'weakest' は8の中で一番弱いカード（★64）、'strongest' は★68", () => {
+    expect(DEFAULT_RULES.eightCutCard).toBe('off');
     expect(cardStar(eightCutCardId('weakest')!)).toBe(64);
     expect(cardStar(eightCutCardId('strongest')!)).toBe(68);
     expect(eightCutCardId('off')).toBeNull();
     expect(normalizeRules({ eightCutCard: 'strongest' }).eightCutCard).toBe('strongest');
-    expect(normalizeRules({ eightCutCard: 'bogus' }).eightCutCard).toBe('weakest');
+    expect(normalizeRules({ eightCutCard: 'bogus' }).eightCutCard).toBe('off');
+    expect(normalizeRules({ eightCutCard: 'weakest' }).eightCutCard).toBe('weakest');
   });
 
   // 両方の設定で同じことを確かめる（cut が8切りつきの8、other はほかの8）

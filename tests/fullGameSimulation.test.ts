@@ -58,8 +58,8 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
     // CPUは場にあったカードを加えることも、加えないこともある（takeField）
     expect(t.takeYes).toBeGreaterThan(0);
     expect(t.takeNo).toBeGreaterThan(0);
-    // CPUは8切りつきの8（既定は★64）を使う
-    expect(t.eightCut).toBeGreaterThan(0);
+    // 8切りつきの8は既定でなし
+    expect(t.eightCut).toBe(0);
     const o = { rounds: 0, actions: 0 };
     for (const n of [3, 4, 5]) {
       for (let seed = 1; seed <= GAMES_PER_COUNT; seed += 3) {
@@ -167,8 +167,7 @@ describe('CPUだけで最後まで遊ぶ（オプションを変えて）', () =
     { passDraw: 'optional' },
     { passDraw: 'none' },
     { passDraw: 'swap' },
-    { kiriRule: 'any' },
-    { kiriRule: 'single-under-8' },
+    { eightCutCard: 'weakest' },
     { allowedAbilities: ['overFesta'] },
     { allowedAbilities: [] },
     { allowedAbilities: ['kiri'] },

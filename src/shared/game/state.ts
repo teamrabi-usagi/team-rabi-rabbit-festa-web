@@ -43,6 +43,8 @@ export interface FieldState {
   top: number | null;
   /** 最後に出した人（フェスタした人を含む）。 */
   owner: number;
+  /** 特殊カードの8切りで出した組（出した後に場を流す）。 */
+  kiri?: boolean;
 }
 
 export type LogKind = 'info' | 'build' | 'play' | 'festa' | 'special' | 'pass' | 'flow' | 'take' | 'out' | 'round' | 'game' | 'rabbit8';

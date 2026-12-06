@@ -74,19 +74,18 @@ describe('場のカードを手札に加える（takeField、既定 true）', ()
     expect(s.pendingTake).toEqual([card(3, 0), card(4, 0)]);
   });
 
-  it('フェスタ・8切り・オーバーフェスタでは選べない。takeField=false でも選ばない', () => {
+  it('フェスタ・オーバーフェスタ・場が空のときの8切りでは選べない。takeField=false でも選ばない', () => {
     const s = playState([[card(3, 0), card(9, 0)], [card(4, 0), card(1, 0)], [card(7, 0), card(2, 0)]]);
     act(s, 0, { type: 'play', cards: [card(3, 0)] });
     act(s, 1, { type: 'festa', card: card(4, 0) });
     expect(s.pendingTake).toBeNull();
     expect(applyAction(s, 1, { type: 'takeField', take: true }).ok).toBe(false);
 
-    const k = playState([[card(3, 0), card(9, 0)], [card(4, 0), card(1, 0)], [card(7, 0), card(2, 0)]]);
-    act(k, 0, { type: 'play', cards: [card(3, 0)] });
-    act(k, 1, { type: 'special', ability: 'kiri' });
+    const k = playState([[card(8, 0), card(9, 0)], [card(4, 0), card(1, 0)], [card(7, 0), card(2, 0)]]);
+    act(k, 0, { type: 'play', cards: [card(8, 0)], kiri: true });
     expect(k.pendingTake).toBeNull();
     expect(k.field).toBeNull();
-    expect(applyAction(k, 1, { type: 'takeField', take: true }).ok).toBe(false);
+    expect(applyAction(k, 0, { type: 'takeField', take: true }).ok).toBe(false);
 
     const o = playState([[card(1, 0), card(9, 0)], [card(2, 0), card(3, 0), card(12, 0)], [card(7, 0), card(2, 1)]]);
     act(o, 0, { type: 'play', cards: [card(1, 0)] });

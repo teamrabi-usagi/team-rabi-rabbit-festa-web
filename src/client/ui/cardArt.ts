@@ -211,7 +211,7 @@ export function lookOf(num: number): Look {
   return LOOKS[num - MIN_NUMBER] as Look;
 }
 
-/** 8切りつきの8のカード（設定 eightCutCard で変わる。ゲーム開始時・カード一覧で setEightCutCard する）。 */
+/** 8切りつきの8のカード（設定 eightCutCard で変わる。既定はなし＝null。ゲーム開始時・カード一覧で setEightCutCard する）。 */
 let eightCutId: CardId | null = eightCutCardId(DEFAULT_RULES.eightCutCard);
 
 export function setEightCutCard(id: CardId | null): void {
@@ -408,7 +408,7 @@ export function directionCardSvg(side: DirectionSide): string {
   );
 }
 
-/** サマリーカードの面。表＝特殊カードの4つの能力、裏＝手番でできること・ラビット8・8切りつきの8。 */
+/** サマリーカードの面。表＝特殊カードの4つの能力、裏＝手番でできること・ラビット8（・設定で8切りつきの8があるときはそれも）。 */
 export type SummarySide = 'front' | 'back';
 
 const SUMMARY_JP = `font-family="'Hiragino Sans','Yu Gothic',sans-serif"`;
@@ -454,7 +454,7 @@ function iconRabbitEight(x: number, y: number): string {
 /**
  * サマリーカード（1人1枚、手元に置く）。特殊カードと同じ紫と金の枠。小さくても読めるよう、説明は薄い紫の板に濃い字で書く。
  * - 表：特殊カードの4つの能力（アイコンは特殊カードと同じ）と共通の決まり。
- * - 裏：手番でできること・ラビット8・8切りつきの8。
+ * - 裏：手番でできること・ラビット8。8切りつきの8（設定 eightCutCard、既定はなし）があるときだけ、その項目も。
  */
 export function summaryCardSvg(side: SummarySide): string {
   const g = nextId('sum');
@@ -473,7 +473,7 @@ export function summaryCardSvg(side: SummarySide): string {
   if (side === 'front') {
     return svg(
       `${frame}
-      ${summaryRow(20, 22, iconKiri(12.5, 26), '8切り', ['場が1枚出しなら何にでも出せる。', '場を流して自分から出す。'])}
+      ${summaryRow(20, 22, iconKiri(12.5, 26), '8切り', ['手札の8を含む組と一緒に使う。', '出したら場を流して自分から出す。'])}
       ${summaryRow(44, 22, iconRevolution(12.5, 50), '革命', ['強さが逆になる（数字が小さいほど', '強い）。続けて出してもよい。'])}
       ${summaryRow(68, 28, iconWild(12.5, 74), 'ワイルド', ['どのカードの代わりにもなる。', '組の一番大きい数字の代わりは', '不可。1枚だけでは出せない。'])}
       ${summaryRow(98, 22, iconOverFesta(12.5, 104), 'オーバーフェスタ', ['場を強くする向きに、連番か', '同じ数字を何枚でも足せる。'])}
@@ -490,8 +490,8 @@ export function summaryCardSvg(side: SummarySide): string {
     ${summaryNumber(2, 12, 43)}${summaryLines(17, 44.7, ['フェスタ：場に1枚足す', '（場が3枚未満のとき）', '手札が1枚のときはできない', '（フェスタでは上がれない）'], 4.9, 5.6)}
     ${summaryNumber(3, 12, 65.4)}${summaryLines(17, 67.1, ['特殊カード：表を見る', '（オーバーフェスタは上がれる）'], 4.9, 5.6)}
     ${summaryNumber(4, 12, 76.6)}${summaryLines(17, 78.3, ['パス：山札から1枚引く'], 4.9, 5.6)}
-    ${summaryRow(84, 22, iconRabbitEight(12.5, 90), 'ラビット8', ['同じ数字8枚以上で、いつでも', '宣言して上がり。'])}
-    ${summaryRow(108, 22, iconKiri(12.5, 114), '8切りつきの8', ['一番弱い8（★64）。出すと場を', '流して自分から出す。'])}
+    ${eightCutId === null ? summaryRow(96, 22, iconRabbitEight(12.5, 102), 'ラビット8', ['同じ数字8枚以上で、いつでも', '宣言して上がり。']) : summaryRow(84, 22, iconRabbitEight(12.5, 90), 'ラビット8', ['同じ数字8枚以上で、いつでも', '宣言して上がり。'])}
+    ${eightCutId === null ? '' : summaryRow(108, 22, iconKiri(12.5, 114), '8切りつきの8', [`${eightCutId === eightCutCardId('weakest') ? '一番弱い' : '一番強い'}8（★${cardStar(eightCutId)}）。出すと場を`, '流して自分から出す。'])}
   `,
     'card-summary summary-back',
   );

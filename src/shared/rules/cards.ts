@@ -52,9 +52,6 @@ export function maxStarOfNumber(v: number): number {
   return cardStar(last);
 }
 
-/** 8切りの旧条件（kiriRule='single-under-8'）の基準：★50（旧番号の8＝今の5の最大★）。 */
-export const KIRI_STAR_LIMIT = maxStarOfNumber(5);
-
 /** 8切りつきの8のカード（'weakest' は8の★64、'strongest' は8の★68。'off' なら null）。 */
 export function eightCutCardId(rule: EightCutRule): CardId | null {
   if (rule === 'off') {

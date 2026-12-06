@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DECK_SIZE, KIRI_STAR_LIMIT, cardNumber, cardStar, maxStarOfNumber } from '../src/shared/rules/cards.js';
+import { DECK_SIZE, cardNumber, cardStar, maxStarOfNumber } from '../src/shared/rules/cards.js';
 import { DEFAULT_RULES, normalizeRules } from '../src/shared/types.js';
 
 describe('カード', () => {
@@ -25,10 +25,9 @@ describe('カード', () => {
     for (let v = 1; v < 13; v++) expect(Math.max(...of(v))).toBeLessThan(Math.min(...of(v + 1)));
   });
 
-  it('5の8枚は★50〜★43（旧番号の8）で、8切りの旧条件の基準は★50', () => {
+  it('5の8枚は★50〜★43（旧番号の8）', () => {
     expect(of5()).toEqual([50, 49, 48, 47, 46, 45, 44, 43]);
     expect(maxStarOfNumber(5)).toBe(50);
-    expect(KIRI_STAR_LIMIT).toBe(50);
   });
 });
 
@@ -41,7 +40,7 @@ describe('ルール設定値', () => {
     expect(DEFAULT_RULES.specialInHand).toBe(false);
     expect(DEFAULT_RULES.festaMaxField).toBe(3);
     expect(DEFAULT_RULES.passDraw).toBe('forced');
-    expect(DEFAULT_RULES.kiriRule).toBe('single');
+    expect(DEFAULT_RULES.eightCutCard).toBe('off');
     expect([...DEFAULT_RULES.allowedAbilities].sort()).toEqual(['kiri', 'overFesta', 'revolution', 'wild']);
     expect(DEFAULT_RULES.startingLives).toBe(2);
   });

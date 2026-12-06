@@ -21,7 +21,7 @@ export function renderGallery(root: HTMLElement, rules: RuleOptions): void {
   const cut = cutId !== null && !firstOfEach.includes(cutId) ? `<div class="card gallery-card" data-testid="eight-cut-card">${cardFaceSvg(cutId)}</div>` : '';
   root.innerHTML = `
   <div class="start gallery">
-    <h1>ラビットエイト カード一覧 <small>数字1〜13（各数字の一番強い1枚。数字が大きいほど強い）・8切りつきの8・特殊カード・場に出たワイルド・裏面・強さの向きカード（表＝ふだん・裏＝革命中）・サマリーカード（表・裏）</small></h1>
+    <h1>ラビットエイト カード一覧 <small>数字1〜13（各数字の一番強い1枚。数字が大きいほど強い）${cut === '' ? '' : '・8切りつきの8'}・特殊カード・場に出たワイルド・裏面・強さの向きカード（表＝ふだん・裏＝革命中）・サマリーカード（表・裏）</small></h1>
     <div class="gallery-grid">${cards}${cut}
       <div class="card gallery-card">${specialCardSvg()}</div>
       <div class="card gallery-card">${wildFaceSvg(6)}</div>

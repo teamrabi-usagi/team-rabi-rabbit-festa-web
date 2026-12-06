@@ -50,14 +50,28 @@ describe('CPUの考え方', () => {
     expect(applyAction(u, 0, b).ok).toBe(true);
   });
 
-  it('★49以下の1枚の場で、8切りすると得なら使う', () => {
-    const s = playState([[card(2, 0), card(6, 0), card(10)], [card(3, 0), card(4, 0)], [card(7, 0)]], {
+  it('8で場を上回れるとき、8切りにすれば続けて出して上がれるなら8切りを使う', () => {
+    const s = playState([[card(2, 0), card(6, 0), card(10)], [card(8, 0), card(1, 0)], [card(7, 0)]], {
       turn: 1,
-      field: { kind: 'single', size: 1, strength: cardStar(card(1, 0)), low: 1, top: 1, owner: 0, cards: [{ id: card(1, 0), as: null }] },
+      field: { kind: 'single', size: 1, strength: cardStar(card(5, 0)), low: 5, top: 5, owner: 0, cards: [{ id: card(5, 0), as: null }] },
+      rules: { takeField: false },
     });
     const a = decideCpuAction(s, 1, seededRng(1));
-    // 10 と 9 のどちらを出しても1枚残る。8切りなら場を取って続けて出せる
-    expect(['special', 'play']).toContain(a.type);
+    // 8をふつうに出すと1が残る。8切りなら場を流して1を切り出して上がれる
+    expect(a).toMatchObject({ type: 'play', cards: [card(8, 0)], kiri: true });
+    expect(applyAction(s, 1, a).ok).toBe(true);
+    expect(s.turn).toBe(1);
+    expect(applyAction(s, 1, decideCpuAction(s, 1, seededRng(1))).ok).toBe(true);
+    expect(s.players[1]!.out).toBe(true);
+  });
+
+  it('8がなければ8切りは選ばない（CPUの行動はルールに通る）', () => {
+    const s = playState([[card(2, 0), card(6, 0), card(10)], [card(9, 0), card(1, 0)], [card(7, 0)]], {
+      turn: 1,
+      field: { kind: 'single', size: 1, strength: cardStar(card(5, 0)), low: 5, top: 5, owner: 0, cards: [{ id: card(5, 0), as: null }] },
+    });
+    const a = decideCpuAction(s, 1, seededRng(1));
+    expect(a).not.toMatchObject({ kiri: true });
     expect(applyAction(s, 1, a).ok).toBe(true);
   });
 

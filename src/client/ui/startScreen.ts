@@ -50,17 +50,11 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
             <option value="swap" ${r.passDraw === 'swap' ? 'selected' : ''}>山札から1枚引いて1枚捨てる（試験用）</option>
           </select></label>
         <label><input type="checkbox" name="takeField" ${r.takeField ? 'checked' : ''}> 場を上回って出したら、直前に場にあったカードを手札に加えてもよい<span class="muted">既定：加えてもよい</span></label>
-        <label>8切りが使える場
-          <select name="kiri">
-            <option value="single" ${r.kiriRule === 'single' ? 'selected' : ''}>場が1枚出しならどのカードにも（既定）</option>
-            <option value="single-under-8" ${r.kiriRule === 'single-under-8' ? 'selected' : ''}>1枚出しで★49以下のときだけ（旧ルール。4以下と、★50以外の5）</option>
-            <option value="any" ${r.kiriRule === 'any' ? 'selected' : ''}>どの型の場にも（旧ルール）</option>
-          </select></label>
         <label>8切りつきの8（出すと場を流して続けて出せる）
           <select name="cut8">
-            <option value="weakest" ${r.eightCutCard === 'weakest' ? 'selected' : ''}>8の中で一番弱いカード（★64。既定）</option>
+            <option value="off" ${r.eightCutCard === 'off' ? 'selected' : ''}>なし（既定）</option>
+            <option value="weakest" ${r.eightCutCard === 'weakest' ? 'selected' : ''}>8の中で一番弱いカード（★64）</option>
             <option value="strongest" ${r.eightCutCard === 'strongest' ? 'selected' : ''}>8の中で一番強いカード（★68）</option>
-            <option value="off" ${r.eightCutCard === 'off' ? 'selected' : ''}>なし</option>
           </select></label>
         <div class="radio-row">特殊カードで選べる能力：
           ${ALL_ABILITIES.map((a) => `<label><input type="checkbox" name="ab-${a}" ${r.allowedAbilities.includes(a) ? 'checked' : ''}> ${ABILITY_LABELS[a]}</label>`).join('')}
@@ -86,7 +80,6 @@ export function renderStartScreen(root: HTMLElement, s: AppSettings, onStart: (s
       rabbitEightWildTop: fd.get('r8wildTop') === 'on',
       passDraw: fd.get('passDraw'),
       takeField: fd.get('takeField') === 'on',
-      kiriRule: fd.get('kiri'),
       eightCutCard: fd.get('cut8'),
       allowedAbilities: abilities,
       startingLives: Number(fd.get('lives')),

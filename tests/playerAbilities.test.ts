@@ -22,7 +22,7 @@ describe('席ごとに選べる能力（playerAbilities、シミュレーショ�
   });
 
   it('8切りだけの席はほかの能力を使えず、ほかの席は今までどおり使える', () => {
-    const s = playState([[card(2, 0), card(3, 0)], [card(4, 0)], [card(5, 0)]], {
+    const s = playState([[card(8, 0), card(3, 0)], [card(8, 1), card(4, 0)], [card(5, 0)]], {
       turn: 0,
       field: single13,
       rules: { playerAbilities: [['kiri'], null, null] },

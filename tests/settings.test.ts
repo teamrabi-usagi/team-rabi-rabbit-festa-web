@@ -11,9 +11,9 @@ describe('URLの設定', () => {
   });
 
   it('オプションをURLから切り替えられる', () => {
-    const s = settingsFromQuery('?cpus=4&specialInHand=1&festaMax=4&passDraw=none&kiri=any&abilities=kiri,wild&lives=3&speed=fast&seed=42&autostart=1');
+    const s = settingsFromQuery('?cpus=4&specialInHand=1&festaMax=4&passDraw=none&cut8=weakest&abilities=kiri,wild&lives=3&speed=fast&seed=42&autostart=1');
     expect(s.cpuCount).toBe(4);
-    expect(s.rules).toMatchObject({ specialInHand: true, festaMaxField: 4, passDraw: 'none', kiriRule: 'any', allowedAbilities: ['kiri', 'wild'], startingLives: 3 });
+    expect(s.rules).toMatchObject({ specialInHand: true, festaMaxField: 4, passDraw: 'none', eightCutCard: 'weakest', allowedAbilities: ['kiri', 'wild'], startingLives: 3 });
     expect(s.speed).toBe('fast');
     expect(s.seed).toBe(42);
     expect(s.autostart).toBe(true);

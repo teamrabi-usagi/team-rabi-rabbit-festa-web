@@ -9,7 +9,7 @@ import { seededRng } from './rng.js';
 export interface SimStats {
   rounds: number;
   actions: number;
-  /** 8切りが使われた回数。 */
+  /** 特殊カードの8切りが使われた回数（8を含む組と一緒に出した回数）。 */
   kiri: number;
   /** オーバーフェスタが使われた回数。 */
   overFesta: number;
@@ -110,7 +110,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
       stats.festaSame++;
       if (before?.kind === 'same' && before.size === 2) stats.festaPair++;
     }
-    if (action.type === 'special' && action.ability === 'kiri') stats.kiri++;
+    if (action.type === 'play' && action.kiri === true) stats.kiri++;
     if (action.type === 'special' && action.ability === 'overFesta') stats.overFesta++;
     if (action.type === 'play' && action.cards.length + (action.wild === true ? 1 : 0) >= 4) stats.bigPlays++;
     stats.maxField = Math.max(stats.maxField, s.field?.size ?? 0);

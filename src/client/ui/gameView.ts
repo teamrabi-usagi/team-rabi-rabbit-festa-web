@@ -5,7 +5,7 @@
 
 import type { Ability, CardId } from '../../shared/types.js';
 import { ABILITY_LABELS } from '../../shared/types.js';
-import { cardNumber, cardStar, eightCutCardId, KIRI_STAR_LIMIT } from '../../shared/rules/cards.js';
+import { cardNumber, cardStar, eightCutCardId } from '../../shared/rules/cards.js';
 import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
 import type { AbilityAvailability, OverFestaOptions, RabbitEightMatch } from '../../shared/game/engine.js';
@@ -18,6 +18,8 @@ export type Dialog = null | 'special' | 'pass' | 'summary';
 export interface UiState {
   selected: CardId[];
   wildMode: boolean;
+  /** 特殊カードを8切りとして使うモード（8を含む組を選んで出す）。 */
+  kiriMode: boolean;
   dialog: Dialog;
   flash: string | null;
   speed: Speed;
@@ -32,6 +34,8 @@ export interface Controls {
   readonly myTurn: boolean;
   readonly buildValid: boolean;
   readonly playChoices: readonly Combo[];
+  /** 選んだカード（8を含む）を、特殊カードの8切りとして出せる解釈（8切りモードでないとき。モード中は playChoices が8切り）。 */
+  readonly kiriChoices: readonly Combo[];
   readonly canFesta: boolean;
   /** 選んだカードでフェスタしたときの場の型（フェスタできないなら null）。 */
   readonly festaSelKind: 'stairs' | 'same' | null;
@@ -194,10 +198,10 @@ function mySummary(): string {
 }
 
 /** サマリーカードを大きく表示する。カードか「裏返す」で表と裏を切りかえる。 */
-function summaryDialog(ui: UiState): string {
+function summaryDialog(v: PlayerView, ui: UiState): string {
   const side = ui.summaryBack ? 'back' : 'front';
   return modal(
-    `<h2>サマリーカード <span class="muted">${ui.summaryBack ? '裏：手番でできること・ラビット8・8切りつきの8' : '表：特殊カードの4つの能力'}</span></h2>
+    `<h2>サマリーカード <span class="muted">${ui.summaryBack ? `裏：手番でできること・ラビット8${eightCutCardId(v.options.eightCutCard) === null ? '' : '・8切りつきの8'}` : '表：特殊カードの4つの能力'}</span></h2>
      <button class="card summary-big" data-act="summary-flip" data-testid="summary-big" data-side="${side}" title="クリックで裏返す">${summaryCardSvg(side)}</button>
      <div class="action-row"><button class="primary" data-act="summary-flip" data-testid="summary-flip">裏返す（${ui.summaryBack ? '表' : '裏'}を見る）</button><button data-act="close" data-testid="summary-close">閉じる</button></div>`,
     'summary-dialog',
@@ -209,8 +213,8 @@ function mySpecial(v: PlayerView, me: PublicPlayerView, c: Controls, ui: UiState
     return `<div class="my-special used"><div class="card small dim">${specialCardSvg('使用済み')}</div><div class="muted">特殊：${me.usedAbility ? ABILITY_LABELS[me.usedAbility] : '使用済'}</div></div>`;
   }
   const usable = c.myTurn && v.phase === 'play' && (c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.overFesta);
-  return `<div class="my-special ${ui.wildMode ? 'wild-on' : ''}">
-    <button class="card small ${usable ? 'usable' : ''}" data-act="special-open" ${usable ? '' : 'disabled'} title="特殊カード（手元）">${specialCardSvg(ui.wildMode ? 'ワイルドで使う' : '手元の特殊カード')}</button>
+  return `<div class="my-special ${ui.wildMode || ui.kiriMode ? 'wild-on' : ''}">
+    <button class="card small ${usable ? 'usable' : ''}" data-act="special-open" ${usable ? '' : 'disabled'} title="特殊カード（手元）">${specialCardSvg(ui.wildMode ? 'ワイルドで使う' : ui.kiriMode ? '8切りで使う' : '手元の特殊カード')}</button>
     <div class="muted">${v.options.specialInHand ? '手札に数える' : '手元（出し切り不要）'}</div>
   </div>`;
 }
@@ -268,11 +272,15 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
   }
   // 8切りつきの8を含めて出すと、場を流して続けて出せる
   const cutId = eightCutCardId(v.options.eightCutCard);
-  const cutNote = cutId !== null && ui.selected.includes(cutId) ? '（8切り）' : '';
+  const cutNote = ui.kiriMode ? '（特殊カードで8切り）' : cutId !== null && ui.selected.includes(cutId) ? '（8切り）' : '';
   const playButtons =
     c.playChoices.length <= 1
       ? `<button class="primary" data-act="play" data-idx="0" ${c.playChoices.length === 1 ? '' : 'disabled'} data-testid="play-btn">${c.playChoices.length === 1 ? `出す：${describeCombo(c.playChoices[0] as Combo)}${cutNote}` : '出す'}</button>`
       : c.playChoices.map((combo, i) => `<button class="primary" data-act="play" data-idx="${i}">出す：${describeCombo(combo)}${cutNote}</button>`).join('');
+  // 8を含む組を選んでいれば、特殊カードで8切りにして出すボタンも並べる
+  const kiriButtons = c.kiriChoices
+    .map((combo, i) => `<button class="primary kiri-btn" data-act="play" data-kiri="1" data-idx="${i}" data-testid="kiri-play-btn-${i}">特殊カードで8切りにして出す：${describeCombo(combo)}</button>`)
+    .join('');
   const f = v.field;
   let need: string;
   if (f === null) {
@@ -285,12 +293,14 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
     if (v.continuing) need = '革命を使いました。続けて出すか、パスしてください。 ' + need;
   }
   return `
-    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（ワイルドは一番上の数字の代わりにはなれません）。 ' : ''}${need}</div>
+    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（ワイルドは一番上の数字の代わりにはなれません）。 ' : ''}${ui.kiriMode ? '<b class="wild-note">8切りを使うモード：</b>8を含む組を選んで「出す」。出した後に場を流して、あなたが続けて出します。 ' : ''}${need}</div>
     <div class="action-row">
       ${playButtons}
+      ${kiriButtons}
       <button data-act="festa" ${c.canFesta ? '' : 'disabled'} data-testid="festa-btn">フェスタ${festaButtonText(v, ui, c)}</button>
       <button class="special-btn" data-act="special-open" ${c.abilities.kiri || c.abilities.revolution || c.abilities.wild || c.abilities.overFesta ? '' : 'disabled'} data-testid="special-btn">特殊カード</button>
       ${ui.wildMode ? '<button data-act="wild-cancel">ワイルドをやめる</button>' : ''}
+      ${ui.kiriMode ? '<button data-act="kiri-cancel" data-testid="kiri-cancel">8切りをやめる</button>' : ''}
       ${passButton(v, c)}
       ${ui.selected.length > 0 ? '<button data-act="clear-sel">選択を解除</button>' : ''}
     </div>`;
@@ -298,11 +308,8 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
 
 function abilityHelp(a: Ability, v: PlayerView): string {
   switch (a) {
-    case 'kiri': {
-      const rule = v.options.kiriRule;
-      const when = rule === 'any' ? '場にカードがあるとき' : rule === 'single' ? '場が1枚出しのとき（どのカードでも）' : `場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のとき`;
-      return `${when}、場を流してあなたが次を出す。`;
-    }
+    case 'kiri':
+      return '手札の8を1枚、1回だけ8切りにする。8を含む組（1枚出し・ペア・階段の一部でも）をふつうに出せるときに一緒に使うと、出した後に場を流してあなたが続けて出す。何もない場への切り出しでも使える。8がないと選べない。';
     case 'revolution':
       return 'このラウンドの間、強さが逆転（★が低いほど強い）。使った後も続けて出せる。';
     case 'wild':
@@ -486,7 +493,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   else if (v.phase === 'gameOver') dialog = gameOverDialog(v);
   else if (ui.dialog === 'special') dialog = specialDialog(v, c);
   else if (ui.dialog === 'pass') dialog = passDialog(v, c);
-  else if (ui.dialog === 'summary') dialog = summaryDialog(ui);
+  else if (ui.dialog === 'summary') dialog = summaryDialog(v, ui);
 
   root.innerHTML = `
   <div class="table ${v.revolution ? 'revolution' : ''}">

@@ -3,6 +3,7 @@
  * - 手札を「出す回数が少なく、強い組が残る」ように分ける（ビットDP）。
  * - 場が空なら一番弱い組から出す。場があるときは、出した後の手札の評価が上がる手だけ選ぶ（強いカードは温存されやすい）。
  * - 8切り・革命・ワイルド・オーバーフェスタは、使ったほうが手札の評価が上がるときに使う。
+ *   8切りは8を含む組を出すときに使い、場を流して続けて出せる（場を取り返せる）ぶんを足して評価する。
  * - パスで引くのは山札からだけ（必ず引く設定では山札があれば必ず引く。passDraw=optional では引いたほうが手札の評価が上がるときだけ）。
  * CPUが見るのは自分の手札と公開情報（捨て札の山の一番上・場）と、自分が捨て札の山に置いたカードの記憶だけ。
  * 捨て札の山の一番上より下は、自分が置いたカード以外は知らない前提で判断する。
@@ -13,7 +14,7 @@ import { abilitiesFor } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
-import { canFesta, canKiri, handCount, hasEightCutCard, overFestaOptions, playOptions, rabbitEightMatch, type Action } from './engine.js';
+import { canFesta, canKiri, handCount, hasEightCutCard, isEight, overFestaOptions, playOptions, rabbitEightMatch, type Action } from './engine.js';
 import type { GameState, PlayerState } from './state.js';
 
 /** 手札の中の特殊カード（ワイルドとして扱う）を表す印。 */
@@ -199,7 +200,7 @@ function hv(h: readonly number[], rev: boolean, A: Abilities): number {
   let best = base;
   if (A.W) best = Math.max(best, dp(h, rev).val);
   if (A.R) best = Math.max(best, dp(nat, !rev).val - 0.3);
-  if (A.K) best = Math.max(best, base + 0.2);
+  if (A.K && nat.some(isEight)) best = Math.max(best, base + 0.2);
   if (A.F) best = Math.max(best, base + 0.1);
   return best;
 }
@@ -354,10 +355,16 @@ function bigCombos(hand: readonly number[], kind: ComboKind, size: number): Part
   return out;
 }
 
-function partToAction(part: Part): Action {
+function partToAction(part: Part, kiri = false): Action {
   const cards = part.tokens.filter((t) => t !== SP);
   const wild = part.tokens.includes(SP);
-  return wild ? { type: 'play', cards, wild: true, kind: part.kind, wildAs: part.wildAs } : { type: 'play', cards, kind: part.kind };
+  if (wild) return { type: 'play', cards, wild: true, kind: part.kind, wildAs: part.wildAs };
+  return kiri ? { type: 'play', cards, kind: part.kind, kiri: true } : { type: 'play', cards, kind: part.kind };
+}
+
+/** 特殊カードの8切りで出せる組か（8を含み、ワイルドを使わず、8切りつきの8も入っていない）。 */
+function kiriPart(state: GameState, part: Part): boolean {
+  return !part.tokens.includes(SP) && part.tokens.some((t) => isEight(t)) && !hasEightCutCard(state, part.tokens);
 }
 
 function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
@@ -376,6 +383,20 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     }
     const useW = A.W && hasSP && dp(h, rev).val > dn.val;
     const d = useW ? dp(h, rev) : dn;
+    // 8切り：8を含む組を切り出して場を流し、もう一度自分から出す（最後の1組なら8切りは要らない）
+    if (canKiri(state, p) && !useW && dn.parts.length >= 2) {
+      let bestK: Part | undefined;
+      let bestG = 0;
+      for (const part of dn.parts) {
+        if (!kiriPart(state, part)) continue;
+        const g = hv(without(h, [SP, ...part.tokens]), rev, A) - V0 + KIRI_LEAD_BONUS;
+        if (g > bestG) {
+          bestG = g;
+          bestK = part;
+        }
+      }
+      if (bestK !== undefined) return partToAction(bestK, true);
+    }
     const sorted = [...d.parts].sort((a, b) => sv(a.str, rev) - sv(b.str, rev) || b.size - a.size);
     const pick = sorted[0];
     if (pick !== undefined) {
@@ -387,6 +408,7 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
   }
 
   const cand: Candidate[] = [];
+  const kiriCan = canKiri(state, p);
   const src = A.W && hasSP ? h : nat;
   const d = dp(src, rev);
   for (const c of d.all) {
@@ -396,6 +418,10 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     // 8切りつきの8を含む組は、場を流して続けて出せる（場を取り返せる）ぶんを足す
     const cut = hasEightCutCard(state, c.tokens) ? KIRI_LEAD_BONUS : 0;
     cand.push({ action: partToAction(c), g: hv(after, rev, A) - V0 + cut });
+    // 特殊カードの8切り：8を含む組と一緒に使う
+    if (kiriCan && kiriPart(state, c)) {
+      cand.push({ action: partToAction(c, true), g: hv(without(after, [SP]), rev, A) - V0 + KIRI_LEAD_BONUS });
+    }
   }
   // オーバーフェスタで4枚以上になった場には、同じ型・同じ枚数の組を一度に出す
   if (field.size > MAX_LEAD_SIZE) {
@@ -403,6 +429,9 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
       if (!beats({ kind: c.kind, size: c.size, strength: c.str }, field, rev)) continue;
       const cut = hasEightCutCard(state, c.tokens) ? KIRI_LEAD_BONUS : 0;
       cand.push({ action: partToAction(c), g: hv(without(h, c.tokens), rev, A) - V0 + cut });
+      if (kiriCan && kiriPart(state, c)) {
+        cand.push({ action: partToAction(c, true), g: hv(without(h, [SP, ...c.tokens]), rev, A) - V0 + KIRI_LEAD_BONUS });
+      }
     }
   }
   // フェスタ
@@ -422,9 +451,6 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
           cand.push({ action: { type: 'special', ability: 'overFesta', cards: add }, g: hv(without(h, [SP, ...add]), rev, A) - V0 });
         }
       }
-    }
-    if (canKiri(state, p)) {
-      cand.push({ action: { type: 'special', ability: 'kiri' }, g: hv(without(h, [SP]), rev, A) - V0 + KIRI_LEAD_BONUS });
     }
     if (A.R && !state.continuing) {
       const after = without(h, [SP]);

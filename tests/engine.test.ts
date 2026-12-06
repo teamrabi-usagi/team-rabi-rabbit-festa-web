@@ -378,61 +378,88 @@ describe('フェスタ（同じ数字を足す）', () => {
 });
 
 describe('特殊カード', () => {
-  it('8切り（既定）：場が1枚出しならどのカードにも使える。場を流して使った人が次を出す', () => {
-    // ★49・★50・★79（いちばん強い1枚）のどれでも使える
-    for (const top of [card(3, 0), card(5, 0), card(13)]) {
-      const s = playState([[top, card(1, 0)], [card(5, 1), card(4, 0)], [card(3, 1), card(2, 0)]]);
-      act(s, 0, { type: 'play', cards: [top] });
-      expect(abilityAvailability(s, 1).kiri).toBe(true);
-      act(s, 1, { type: 'special', ability: 'kiri' });
-      expect(s.field).toBeNull();
-      expect(s.turn).toBe(1);
-      expect(s.players[1]!.special).toBe('used');
-    }
-  });
-
-  it('8切り（既定）：ワイルド1枚出しの場（specialInHand=true の詰み回避でだけできる）にも使える', () => {
-    const s = playState([[card(9, 0), card(1, 0)], [card(7, 0), card(4, 0)], [card(3, 0), card(2, 0)]], { turn: 1, field: WILD_SINGLE_FIELD });
-    expect(s.field).toMatchObject({ kind: 'single', size: 1, low: null });
+  it('8切り：8を含む組を場を上回って出すときに一緒に使う。場を流して使った人が続けて出す', () => {
+    const s = playState([[card(5, 0), card(1, 0)], [card(8, 1), card(4, 0)], [card(3, 1), card(2, 0)]], { rules: { takeField: false } });
+    act(s, 0, { type: 'play', cards: [card(5, 0)] });
     expect(abilityAvailability(s, 1).kiri).toBe(true);
+    act(s, 1, { type: 'play', cards: [card(8, 1)], kiri: true });
+    expect(s.field).toBeNull();
+    expect(s.turn).toBe(1);
+    expect(s.players[1]!.special).toBe('used');
+    expect(s.players[1]!.usedAbility).toBe('kiri');
+    expect(s.players[1]!.hand).toEqual([card(4, 0)]);
+    expect(s.log.some((e) => e.text.includes('特殊カードで8切り！'))).toBe(true);
   });
 
-  it('8切り（既定）：場が2枚以上（階段・同じ数字・フェスタ後）や、場が空のときは使えない', () => {
-    const t = playState([[card(3, 0), card(2, 1), card(1, 0)], [card(10), card(4, 0)], [card(3, 1), card(2, 0)]]);
-    act(t, 0, { type: 'play', cards: [card(3, 0), card(2, 1)] });
-    expect(abilityAvailability(t, 1).kiri).toBe(false);
-    expect(applyAction(t, 1, { type: 'special', ability: 'kiri' }).ok).toBe(false);
-
-    const u = playState([[card(8, 0), card(8, 1), card(1, 0)], [card(10), card(4, 0)], [card(3, 1), card(2, 0)]]);
-    act(u, 0, { type: 'play', cards: [card(8, 0), card(8, 1)] });
-    expect(abilityAvailability(u, 1).kiri).toBe(false);
-
-    const f = playState([[card(8, 0), card(1, 0)], [card(9, 0), card(4, 0)], [card(3, 1), card(2, 0)]]);
-    act(f, 0, { type: 'play', cards: [card(8, 0)] });
-    act(f, 1, { type: 'festa', card: card(9, 0) });
-    expect(abilityAvailability(f, 2).kiri).toBe(false);
-
-    const e = playState([[card(8, 0), card(1, 0)], [card(7, 0)], [card(6, 0)]]);
-    expect(e.field).toBeNull();
-    expect(abilityAvailability(e, 0).kiri).toBe(false);
+  it('8切り：何もない場への切り出しでも使える（場を流して、もう一度自分から出す）', () => {
+    const s = playState([[card(8, 0), card(1, 0)], [card(7, 0)], [card(6, 0)]]);
+    expect(s.field).toBeNull();
+    expect(abilityAvailability(s, 0).kiri).toBe(true);
+    act(s, 0, { type: 'play', cards: [card(8, 0)], kiri: true });
+    expect(s.field).toBeNull();
+    expect(s.turn).toBe(0);
+    expect(s.players[0]!.hand).toEqual([card(1, 0)]);
   });
 
-  it("kiriRule='single-under-8'（旧）：1枚出しで★49以下のときだけ", () => {
-    const rules = { kiriRule: 'single-under-8' as const };
-    const s = playState([[card(5, 0), card(1, 0)], [card(10), card(4, 0)], [card(3, 1), card(2, 0)]], { rules });
-    act(s, 0, { type: 'play', cards: [card(5, 0)] }); // ★50
-    expect(abilityAvailability(s, 1).kiri).toBe(false);
-    expect(applyAction(s, 1, { type: 'special', ability: 'kiri' }).ok).toBe(false);
-    const t = playState([[card(5, 1), card(1, 0)], [card(10), card(4, 0)], [card(3, 1), card(2, 0)]], { rules });
-    act(t, 0, { type: 'play', cards: [card(5, 1)] }); // ★49
-    expect(abilityAvailability(t, 1).kiri).toBe(true);
+  it('8切り：ペアや階段の一部として8を出しても発動する', () => {
+    const pair = playState([[card(8, 0), card(8, 1), card(1, 0)], [card(7, 0)], [card(6, 0)]]);
+    act(pair, 0, { type: 'play', cards: [card(8, 0), card(8, 1)], kiri: true });
+    expect(pair.field).toBeNull();
+    expect(pair.turn).toBe(0);
+
+    const stairs = playState([[card(2, 0), card(2, 1)], [card(7, 0), card(8, 0), card(9, 0), card(1, 0)], [card(6, 0)]], { rules: { takeField: false } });
+    act(stairs, 0, { type: 'play', cards: [card(2, 0), card(2, 1)] });
+    // 同じ数字の場には同じ数字で上回る（階段では出せない）
+    expect(applyAction(stairs, 1, { type: 'play', cards: [card(7, 0), card(8, 0)], kiri: true }).ok).toBe(false);
+    const t = playState([[card(2, 0), card(3, 0), card(1, 0)], [card(7, 0), card(8, 0), card(9, 0), card(1, 1)], [card(6, 0)]], { rules: { takeField: false } });
+    act(t, 0, { type: 'play', cards: [card(2, 0), card(3, 0)] });
+    act(t, 1, { type: 'play', cards: [card(7, 0), card(8, 0)], kiri: true });
+    expect(t.field).toBeNull();
+    expect(t.turn).toBe(1);
+    expect(t.players[1]!.hand).toEqual([card(9, 0), card(1, 1)]);
   });
 
-  it("kiriRule='any' ならどの場にも使える（場が空のときは使えない）", () => {
-    const t = playState([[card(3, 0), card(2, 1), card(1, 0)], [card(10), card(4, 0)], [card(3, 1), card(2, 0)]], { rules: { kiriRule: 'any' } });
-    expect(abilityAvailability(t, 0).kiri).toBe(false);
-    act(t, 0, { type: 'play', cards: [card(3, 0), card(2, 1)] });
-    expect(abilityAvailability(t, 1).kiri).toBe(true);
+  it('8切り：場を上回れないとき・8がないとき・8を含まない組・ワイルドと一緒には使えない（特殊カードは残る）', () => {
+    const s = playState([[card(9, 0), card(1, 0)], [card(8, 0), card(4, 0)], [card(3, 1), card(2, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(9, 0)] });
+    expect(abilityAvailability(s, 1).kiri).toBe(true);
+    expect(playOptions(s, 1, [card(8, 0)], false, true)).toEqual([]);
+    expect(applyAction(s, 1, { type: 'play', cards: [card(8, 0)], kiri: true }).ok).toBe(false);
+    expect(s.players[1]!.special).toBe('held');
+
+    const n = playState([[card(3, 0), card(1, 0)], [card(5, 0), card(4, 0)], [card(3, 1), card(2, 0)]]);
+    act(n, 0, { type: 'play', cards: [card(3, 0)] });
+    expect(abilityAvailability(n, 1).kiri).toBe(false);
+    expect(applyAction(n, 1, { type: 'play', cards: [card(5, 0)], kiri: true }).ok).toBe(false);
+
+    const m = playState([[card(3, 0), card(1, 0)], [card(5, 0), card(8, 0)], [card(3, 1), card(2, 0)]]);
+    act(m, 0, { type: 'play', cards: [card(3, 0)] });
+    expect(applyAction(m, 1, { type: 'play', cards: [card(5, 0)], kiri: true }).ok).toBe(false);
+    expect(applyAction(m, 1, { type: 'play', cards: [card(8, 0)], kiri: true, wild: true }).ok).toBe(false);
+    // 8切りは「出す」と一緒に使う。特殊カードだけでは使えない
+    expect(applyAction(m, 1, { type: 'special', ability: 'kiri' } as never).ok).toBe(false);
+    expect(m.players[1]!.special).toBe('held');
+    expect(m.field).not.toBeNull();
+  });
+
+  it('8切り：これで手札が0枚になれば、ふつうに上がり', () => {
+    const s = playState([[card(5, 0), card(1, 0)], [card(8, 0)], [card(3, 1), card(2, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(5, 0)] });
+    act(s, 1, { type: 'play', cards: [card(8, 0)], kiri: true });
+    expect(s.players[1]!.out).toBe(true);
+    expect(s.field).toBeNull();
+    expect(s.turn).toBe(2);
+  });
+
+  it('8切り：場を上回って出したときは、直前の組を手札に加えるか選んでから場が流れる（8切りつきの8と同じ）', () => {
+    const s = playState([[card(5, 0), card(1, 0)], [card(8, 0), card(4, 0)], [card(3, 1), card(2, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(5, 0)] });
+    act(s, 1, { type: 'play', cards: [card(8, 0)], kiri: true });
+    expect(s.pendingTake).toEqual([card(5, 0)]);
+    act(s, 1, { type: 'takeField', take: true });
+    expect(s.field).toBeNull();
+    expect(s.turn).toBe(1);
+    expect(s.players[1]!.hand).toEqual([card(4, 0), card(5, 0)]);
   });
 
   it('革命：強さが逆転し、続けて同じ手番で出せる。もう一度使われたら元に戻る', () => {
@@ -501,7 +528,7 @@ describe('特殊カード', () => {
     const s = playState([[card(3, 0), card(1, 0)], [card(5, 1), card(4, 0)], [card(3, 1), card(2, 0)]], { rules: { allowedAbilities: ['revolution'] } });
     act(s, 0, { type: 'play', cards: [card(3, 0)] });
     expect(abilityAvailability(s, 1)).toEqual({ kiri: false, revolution: true, wild: false, overFesta: false });
-    expect(applyAction(s, 1, { type: 'special', ability: 'kiri' }).ok).toBe(false);
+    expect(applyAction(s, 1, { type: 'play', cards: [card(5, 1)], kiri: true }).ok).toBe(false);
   });
 
   it('specialInHand=true なら特殊カードを使い切らないと上がれない', () => {

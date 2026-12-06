@@ -1,6 +1,6 @@
 /**
  * 開始画面とURLの設定。DOM非依存（URLSearchParams だけ使う）なのでテストできる。
- * URL例: ?cpus=3&name=あなた&specialInHand=1&festaMax=4&passDraw=none&kiri=any&abilities=kiri,revolution&lives=3&speed=fast&seed=42&autostart=1
+ * URL例: ?cpus=3&name=あなた&specialInHand=1&festaMax=4&passDraw=none&abilities=kiri,revolution&lives=3&speed=fast&seed=42&autostart=1
  */
 
 import type { Ability, RuleOptions } from '../../shared/types.js';
@@ -46,8 +46,6 @@ export function settingsFromQuery(query: string): AppSettings {
   }
   const pd = q.get('passDraw');
   if (pd !== null) partial.passDraw = pd;
-  const kiri = q.get('kiri');
-  if (kiri !== null) partial.kiriRule = kiri;
   const cut8 = q.get('cut8');
   if (cut8 !== null) partial.eightCutCard = cut8;
   const ab = q.get('abilities');
@@ -81,7 +79,6 @@ export function settingsToQuery(s: AppSettings): string {
   if (r.rabbitEightWildTop !== DEFAULT_RULES.rabbitEightWildTop) q.set('r8wildTop', r.rabbitEightWildTop ? '1' : '0');
   if (r.passDraw !== DEFAULT_RULES.passDraw) q.set('passDraw', r.passDraw);
   if (r.takeField !== DEFAULT_RULES.takeField) q.set('takeField', r.takeField ? '1' : '0');
-  if (r.kiriRule !== DEFAULT_RULES.kiriRule) q.set('kiri', r.kiriRule);
   if (r.eightCutCard !== DEFAULT_RULES.eightCutCard) q.set('cut8', r.eightCutCard);
   if (r.allowedAbilities.length !== ALL_ABILITIES.length) q.set('abilities', r.allowedAbilities.length === 0 ? 'none' : r.allowedAbilities.join(','));
   if (r.startingLives !== DEFAULT_RULES.startingLives) q.set('lives', String(r.startingLives));

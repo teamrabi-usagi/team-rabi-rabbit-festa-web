@@ -1,5 +1,5 @@
 // 8切りつきの8の場面を確かめる補助スクリプト（スクリーンショットを撮る）。
-//   1. カード一覧（既定：8の★64に印）（32）、'strongest' のとき（8の★68に印）（33）
+//   1. カード一覧（cut8=weakest：8の★64に印。既定はなし）（32）、'strongest' のとき（8の★68に印）（33）
 //   2. 1枚出しの場（5）に8切りつきの8を選ぶ → 「出す：…（8切り）」（34）
 //   3. 出す → 手札に加えるかを選ぶ（加えない）→ 場が流れ、続けてあなたが出す番（35）
 //   4. ペア（8切りつきの8＋ほかの8）で出しても発動する（36）
@@ -20,7 +20,7 @@ page.on('console', (m) => {
 });
 
 // 1. カード一覧
-await page.goto(`${base}?gallery=1`);
+await page.goto(`${base}?gallery=1&cut8=weakest`);
 await page.screenshot({ path: 'screenshots/32-gallery-eight-cut.png', fullPage: true });
 console.log('1. gallery: extra eight-cut card shown:', await page.locator('[data-testid=eight-cut-card]').count());
 await page.goto(`${base}?gallery=1&cut8=strongest`);
@@ -28,7 +28,7 @@ await page.screenshot({ path: 'screenshots/33-gallery-eight-cut-strongest.png', 
 console.log('1. gallery (strongest): extra card shown:', await page.locator('[data-testid=eight-cut-card]').count());
 
 async function toMyPlayTurn() {
-  await page.goto(`${base}?cpus=2&seed=99&speed=slow&autostart=1`);
+  await page.goto(`${base}?cpus=2&seed=99&speed=slow&autostart=1&cut8=weakest`);
   for (let i = 0; i < 400; i++) {
     const s = await page.evaluate(() => { const s = window.__rabbit8.state; return { phase: s.phase, turn: s.turn }; });
     if (s.turn === 0 && s.phase === 'build') { await page.click('[data-act=build-confirm]'); continue; }

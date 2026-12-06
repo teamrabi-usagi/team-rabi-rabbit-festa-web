@@ -10,6 +10,7 @@ import {
   canPass,
   createGame,
   festaKind,
+  isEight,
   overFestaOptions,
   playOptions,
   rabbitEightMatch,
@@ -43,7 +44,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     );
   setEightCutCard(eightCutCardId(settings.rules.eightCutCard));
   let state = makeState();
-  const ui: UiState = { selected: [], wildMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1, summaryBack: false };
+  const ui: UiState = { selected: [], wildMode: false, kiriMode: false, dialog: null, flash: null, speed: settings.speed, skipping: false, rabbitShown: -1, summaryBack: false };
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   // デバッグ・確認用（Playwright などから状態を読む）
@@ -78,10 +79,12 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
     const myTurn = isMyTurn();
     const me = state.players[HUMAN];
     const k = ui.selected.length;
-    const playChoices = myTurn && state.phase === 'play' && (ui.selected.length > 0 || ui.wildMode) ? playOptions(state, HUMAN, ui.selected, ui.wildMode) : [];
+    const playChoices = myTurn && state.phase === 'play' && (ui.selected.length > 0 || ui.wildMode) ? playOptions(state, HUMAN, ui.selected, ui.wildMode, ui.kiriMode) : [];
+    // 8を含む組を選んでいれば、特殊カードで8切りにして出す解釈も（モード中は playChoices が8切り）
+    const kiriChoices = myTurn && state.phase === 'play' && !ui.wildMode && !ui.kiriMode && ui.selected.some(isEight) ? playOptions(state, HUMAN, ui.selected, false, true) : [];
     // フェスタで足せる手札（1枚出しの場では連番と同じ数字の両方がありうる）
     const festaCards = myTurn && state.phase === 'play' && me !== undefined ? me.hand.filter((id) => canFesta(state, HUMAN, id)) : [];
-    const festaSel = myTurn && !ui.wildMode && ui.selected.length === 1 && canFesta(state, HUMAN, ui.selected[0] as CardId) ? festaKind(state, ui.selected[0] as CardId) : null;
+    const festaSel = myTurn && !ui.wildMode && !ui.kiriMode && ui.selected.length === 1 && canFesta(state, HUMAN, ui.selected[0] as CardId) ? festaKind(state, ui.selected[0] as CardId) : null;
     const rule = state.options.passDraw;
     const passOk = myTurn && canPass(state, HUMAN);
     return {
@@ -89,6 +92,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       // 引けるのは山札からだけなので、捨てられるのは山札の枚数まで
       buildValid: myTurn && state.phase === 'build' && k <= state.deck.length,
       playChoices,
+      kiriChoices,
       canFesta: festaSel !== null,
       festaSelKind: festaSel,
       festaCards,
@@ -112,6 +116,7 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
   function resetSelection(): void {
     ui.selected = [];
     ui.wildMode = false;
+    ui.kiriMode = false;
     ui.dialog = null;
   }
 
@@ -216,9 +221,11 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         human({ type: 'build', discard: ui.selected });
         return;
       case 'play': {
-        const c = controls().playChoices[Number(el.dataset.idx)];
+        const ctl = controls();
+        const kiri = ui.kiriMode || el.dataset.kiri === '1';
+        const c = (el.dataset.kiri === '1' ? ctl.kiriChoices : ctl.playChoices)[Number(el.dataset.idx)];
         if (c === undefined) return;
-        human({ type: 'play', cards: ui.selected, wild: ui.wildMode, kind: c.kind, wildAs: c.wildAs });
+        human(kiri ? { type: 'play', cards: ui.selected, kind: c.kind, kiri: true } : { type: 'play', cards: ui.selected, wild: ui.wildMode, kind: c.kind, wildAs: c.wildAs });
         return;
       }
       case 'festa':
@@ -239,12 +246,14 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
         return;
       case 'ability': {
         const a = el.dataset.ability;
-        if (a === 'wild') {
-          ui.wildMode = true;
+        if (a === 'wild' || a === 'kiri') {
+          // ワイルド・8切りは組と一緒に使う：モードにして、出すカードを選んでもらう
+          ui.wildMode = a === 'wild';
+          ui.kiriMode = a === 'kiri';
           ui.dialog = null;
           ui.flash = null;
           render();
-        } else if (a === 'kiri' || a === 'revolution') {
+        } else if (a === 'revolution') {
           human({ type: 'special', ability: a });
         } else if (a === 'overFesta') {
           // data-from＝連番（run）か同じ数字（same）、data-n＝足す枚数（先頭から n 枚）
@@ -259,6 +268,10 @@ export function startGameApp(root: HTMLElement, settings: AppSettings, onExit: (
       }
       case 'wild-cancel':
         ui.wildMode = false;
+        render();
+        return;
+      case 'kiri-cancel':
+        ui.kiriMode = false;
         render();
         return;
       case 'pass-open':

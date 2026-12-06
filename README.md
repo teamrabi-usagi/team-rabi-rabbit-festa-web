@@ -12,12 +12,12 @@ npm run dev          # http://localhost:5173/ を開く
 本番相当で確認するなら `npm run build && npm run preview`（http://localhost:4173/）。
 
 - 開始画面で CPU の人数・CPU の速さ・ルール設定（【オプション】の項目）を選んで「ゲーム開始」。
-- 設定は URL でも指定できる（例：`/?cpus=4&festaMax=4&passDraw=none&kiri=any&abilities=kiri,revolution&specialInHand=1&lives=3&speed=fast&seed=42&autostart=1`）。`seed` を付けると配札が毎回同じになる。`autostart=1` で開始画面をとばす。
+- 設定は URL でも指定できる（例：`/?cpus=4&festaMax=4&passDraw=none&abilities=kiri,revolution&specialInHand=1&lives=3&speed=fast&seed=42&autostart=1`）。`seed` を付けると配札が毎回同じになる。`autostart=1` で開始画面をとばす。
 - `passDraw` はパスしたときの引き方：`forced`（既定・山札から必ず1枚引く。山札がなければ引かない）／`optional`（山札から引いてもよい）／`none`（引かない）／`swap`（山札から1枚引いて1枚捨てる・試験用）。どれでも捨て札の山からは引けない。
-- `cut8` は8切りつきの8：`weakest`（既定・8の★64）／`strongest`（8の★68）／`off`（なし）。このカードを含む組を出すと、場を流して続けて出せる。カード一覧（`?gallery=1&cut8=strongest` など）とカードの印も設定に合わせて変わる。
+- 特殊カードの8切りは、手札の8を含む組を出すときに一緒に使う（「特殊カードで8切りにして出す」ボタン）。場を上回れるときと何もない場への切り出しで使え、出したら場を流して続けて出せる。
+- `cut8` は8切りつきの8：`off`（既定・なし）／`weakest`（8の★64）／`strongest`（8の★68）。選んだカードを含む組を出すと、場を流して続けて出せる。カード一覧（`?gallery=1&cut8=weakest` など）・カードの印・サマリーカードの裏の項目は、選んだときだけ出る。
 - `takeField=0` で「場を上回って出したら、直前に場にあったカードを手札に加えてもよい」をなくす（既定は加えてもよい）。
 - 捨て札の山は1つ（「除外」はない）。空から始まり、手札構築で捨てたカードと、場が流れたときの場のカード（出した順・最後に出したカードが一番上）が入る。山札にリシャッフルして戻すことはなく、だれも捨て札の山からは引かない。
-- `kiri` は8切りの条件：`single`（既定・場が1枚出しならどのカードにも）／`single-under-8`（旧・★49以下の1枚だけ）／`any`（旧・どの型の場にも）。
 - `festaRev` は革命中のフェスタの向き：`reverse`（既定・逆向き：階段は数字の小さい側、同じ数字は★の低いカード）／`normal`（ふだんと同じ向き）。
 - ラビット8の設定：`r8`（必要な枚数・既定8）／`r8wild=0`（特殊カードをワイルドとして数えない）／`r8straight=1`（連番でもよい）／`r8wildTop=0`（連番の一番上をワイルドで埋めない）。
 - カード一覧（デザイン確認）：`/?gallery=1`。通常カードの上端と下端の真ん中の●の数は、その数字のカードの枚数（1は12個 … 12と13は1個）。
@@ -47,4 +47,6 @@ npm run typecheck
 
 ブラウザで最後まで遊ぶ確認（Playwright）：`npm run dev` を起動したまま `npm run screenshots`。`screenshots/` に各場面の画像ができる（引数：`node scripts/playthrough.mjs <URL> <CPU人数> <seed> <ファイル名の接頭辞>`）。
 
-4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 1〜7 の7枚の階段に 4〜10 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。フェスタの確認：`node scripts/festa-check.mjs <URL>`（ペアの場に同じ数字を足す・革命中のペアの場・階段に足す。`screenshots/18`〜`23`）。ラビット8の確認：`node scripts/rabbit8-check.mjs <URL>`（CPUの手番中にあなたが宣言する・CPUが7枚＋ワイルドで宣言する。`screenshots/24`〜`26`）。捨て札の山・パス・場のカードを加える場面の確認：`node scripts/pass-draw-check.mjs <URL>`（手札構築は山札からだけ・場を上回った後の「場にあったカードを手札に加える／加えない」・パスで山札から自動で1枚・場が流れて場のカードが捨て札の山の一番上に・山札0枚でパスしても引かない。`screenshots/27`〜`31`）。`npm run screenshots` の `07-take-field.png` も、場のカードを加えるかを選ぶ場面。カード一覧：`node scripts/shot.mjs "<URL>?gallery=1" screenshots/08-card-gallery.png`。
+4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 1〜7 の7枚の階段に 4〜10 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。フェスタの確認：`node scripts/festa-check.mjs <URL>`（ペアの場に同じ数字を足す・革命中のペアの場・階段に足す。`screenshots/18`〜`23`）。ラビット8の確認：`node scripts/rabbit8-check.mjs <URL>`（CPUの手番中にあなたが宣言する・CPUが7枚＋ワイルドで宣言する。`screenshots/24`〜`26`）。捨て札の山・パス・場のカードを加える場面の確認：`node scripts/pass-draw-check.mjs <URL>`（手札構築は山札からだけ・場を上回った後の「場にあったカードを手札に加える／加えない」・パスで山札から自動で1枚・場が流れて場のカードが捨て札の山の一番上に・山札0枚でパスしても引かない。`screenshots/27`〜`31`）。`npm run screenshots` の `07-take-field.png` も、場のカードを加えるかを選ぶ場面。カード一覧：`node scripts/shot.mjs "<URL>?gallery=1" screenshots/08-card-gallery.png`。 特殊カードの8切りの確認：`node scripts/kiri-check.mjs <URL>`（ダイアログ・8切りを使うモード・「特殊カードで8切りにして出す」・発動・切り出し・サマリーカード・カード一覧。`screenshots/45`〜`53`）。
+
+特殊カードの能力の組み合わせの比較（CPUだけ・4人・1条件100ゲーム。1本ずつ低優先度で）：`start /b /wait /belownormal node node_modules\vite-node\vite-node.mjs scripts\ability-sim.ts -- run base all`（制限なし）・`-- run base kiri`（1人だけ8切りに限る。revolution・wild・overFesta・none も同じ）を順に回し、`node node_modules\vite-node\vite-node.mjs scripts\ability-sim.ts -- report` で表にする。

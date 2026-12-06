@@ -6,7 +6,7 @@
 import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { abilitiesFor } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
-import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, eightCutCardId, shuffleInPlace } from '../rules/cards.js';
+import { MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, eightCutCardId, shuffleInPlace } from '../rules/cards.js';
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
 import type { FieldCard, FieldState, GameState, LogKind, PlayerState, RabbitEightDeclaration } from './state.js';
 
@@ -16,14 +16,17 @@ export type DrawSource = 'none' | 'deck';
 export type Action =
   /** 手札構築：discard を捨て（配列の最後が捨て札の山の一番上になる）、同じ枚数を山札から引く（捨て札の山からは引けない）。 */
   | { readonly type: 'build'; readonly discard: readonly CardId[] }
-  /** カードを出す。wild=true なら特殊カードをワイルドとして組に含める。kind / wildAs で解釈を指定（省略時は既定の解釈）。 */
-  | { readonly type: 'play'; readonly cards: readonly CardId[]; readonly wild?: boolean; readonly kind?: ComboKind; readonly wildAs?: number | null }
+  /**
+   * カードを出す。wild=true なら特殊カードをワイルドとして組に含める。kind / wildAs で解釈を指定（省略時は既定の解釈）。
+   * kiri=true なら特殊カードを8切りとして使う（組に8が入っていること。出した後に場を流して続けて出す）。wild と一緒には使えない。
+   */
+  | { readonly type: 'play'; readonly cards: readonly CardId[]; readonly wild?: boolean; readonly kind?: ComboKind; readonly wildAs?: number | null; readonly kiri?: boolean }
   | { readonly type: 'festa'; readonly card: CardId }
   /**
    * 特殊カード（ワイルド以外）。overFesta の cards は、場を強くする側の連番（足す順）の通常カードか、場より強くなる同じ数字の通常カード（1枚以上）。
    * 省略すると足せるだけ全部（連番を優先）を足す。
    */
-  | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild'>; readonly cards?: readonly CardId[] }
+  | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild' | 'kiri'>; readonly cards?: readonly CardId[] }
   /** パス。draw を省略すると、必ず引く設定（forced・swap）では山札があれば山札から1枚引き、それ以外は引かない。 */
   | { readonly type: 'pass'; readonly draw?: DrawSource }
   /** takeField：場を上回って出した後、直前に場にあった組を手札に加える（true）か加えない（false）か。 */
@@ -181,8 +184,9 @@ function fieldCardsFromCombo(cards: readonly CardId[], combo: Combo): FieldCard[
 
 /**
  * 手番の人が cards（+ワイルド）を出すときに、場に対して出せる解釈の一覧。空なら出せない。
+ * kiri=true（特殊カードを8切りとして使う）は、組に8が入っていて、8切りを使えるときだけ（ワイルドとは一緒に使えない）。
  */
-export function playOptions(state: GameState, playerIndex: number, cards: readonly CardId[], wild: boolean): Combo[] {
+export function playOptions(state: GameState, playerIndex: number, cards: readonly CardId[], wild: boolean, kiri = false): Combo[] {
   if (state.phase !== 'play' || state.turn !== playerIndex || waiting(state)) {
     return [];
   }
@@ -191,6 +195,9 @@ export function playOptions(state: GameState, playerIndex: number, cards: readon
     return [];
   }
   if (!cards.every((id) => p.hand.includes(id))) {
+    return [];
+  }
+  if (kiri && (wild || !canKiri(state, p) || !cards.some(isEight))) {
     return [];
   }
   if (wild && cards.length === 0) {
@@ -311,23 +318,19 @@ export function canFesta(state: GameState, playerIndex: number, card: CardId): b
   return festaKind(state, card) !== null && handCount(state, p) >= 2;
 }
 
-export function canKiri(state: GameState, p: PlayerState): boolean {
-  const f = state.field;
-  if (!canUseAbility(state, p, 'kiri') || f === null) {
-    return false;
-  }
-  const rule = state.options.kiriRule;
-  if (rule === 'any') {
-    return true;
-  }
-  const single = f.kind === 'single' && f.size === 1;
-  return rule === 'single' ? single : single && f.strength < KIRI_STAR_LIMIT;
+/** 8切りの力を持たせられる数字。 */
+export const KIRI_NUMBER = 8;
+
+export function isEight(id: CardId): boolean {
+  return cardNumber(id) === KIRI_NUMBER;
 }
 
-/** 8切りが使えないときの説明（kiriRule ごと）。 */
-function kiriRuleText(state: GameState): string {
-  const rule = state.options.kiriRule;
-  return rule === 'any' ? '場にカードがありません' : rule === 'single' ? '8切りは場が1枚出しのときだけ使えます' : `8切りは場が1枚出しで★${KIRI_STAR_LIMIT - 1}以下のときだけ使えます`;
+/**
+ * 特殊カードを8切りとして使えるか（手札に8があること）。8切りは、8を含む組を出すときに特殊カードを一緒に使い、
+ * 出した後に場を流して続けて出す。出せる条件はふつうと同じ（場を上回れるとき・何もない場への切り出し）。
+ */
+export function canKiri(state: GameState, p: PlayerState): boolean {
+  return canUseAbility(state, p, 'kiri') && p.hand.some(isEight);
 }
 
 /** オーバーフェスタで足せるカード。どちらも先頭から k 枚が「k 枚足すとき」のカード。 */
@@ -441,7 +444,7 @@ export function applyAction(state: GameState, playerIndex: number, action: Actio
     case 'build':
       return doBuild(state, p, action.discard, rng);
     case 'play':
-      return doPlay(state, p, action.cards, action.wild === true, action.kind, action.wildAs);
+      return doPlay(state, p, action.cards, action.wild === true, action.kind, action.wildAs, action.kiri === true);
     case 'festa':
       return doFesta(state, p, action.card);
     case 'special':
@@ -534,12 +537,24 @@ function doPlay(
   wild: boolean,
   kind: ComboKind | undefined,
   wildAs: number | null | undefined,
+  kiri: boolean,
 ): EngineResult {
   const bad = requirePlayTurn(state, p);
   if (bad) {
     return bad;
   }
-  const options = playOptions(state, p.index, cards, wild);
+  if (kiri) {
+    if (wild) {
+      return fail('cannot_kiri', '特殊カードはワイルドか8切りのどちらか1つにしか使えません');
+    }
+    if (!canUseAbility(state, p, 'kiri')) {
+      return fail('cannot_special', '特殊カードを8切りとして使えません');
+    }
+    if (!cards.some(isEight)) {
+      return fail('cannot_kiri', '8切りは8を含む組を出すときに使えます');
+    }
+  }
+  const options = playOptions(state, p.index, cards, wild, kiri);
   if (options.length === 0) {
     return fail('cannot_play', state.field === null ? 'その組は出せません' : '場を上回る組ではありません');
   }
@@ -554,6 +569,9 @@ function doPlay(
   if (wild) {
     useSpecial(p, 'wild');
   }
+  if (kiri) {
+    useSpecial(p, 'kiri');
+  }
   // 上回って出したときの直前の組（フェスタで足したカードを含む。特殊カードは入らない）
   const beaten = state.field === null ? [] : state.field.cards.flatMap((c) => (c.id === null ? [] : [c.id]));
   const fieldCards = fieldCardsFromCombo(cards, chosen);
@@ -566,10 +584,11 @@ function doPlay(
     low: chosen.low,
     top: chosen.top,
     owner: p.index,
+    ...(kiri ? { kiri: true } : {}),
   };
   state.passCount = 0;
   state.continuing = false;
-  log(state, p.index, 'play', `${p.name}：${describeCombo(chosen)}を出した（★${chosen.strength}${wild ? '・ワイルド使用' : ''}）`);
+  log(state, p.index, 'play', `${p.name}：${describeCombo(chosen)}を出した（★${chosen.strength}${wild ? '・ワイルド使用' : ''}${kiri ? '・特殊カードで8切り' : ''}）`);
   // 上がるときは選ばない（加えると上がれなくなるだけなので）
   if (state.options.takeField && beaten.length > 0 && handCount(state, p) > 0) {
     state.pendingTake = beaten;
@@ -586,14 +605,15 @@ export function hasEightCutCard(state: GameState, cards: readonly CardId[]): boo
   return id !== null && cards.includes(id);
 }
 
-/** 出した後（takeField を選んだ後）。8切りつきの8を出していれば、場を流して同じ人が続けて出す。 */
+/** 出した後（takeField を選んだ後）。特殊カードの8切りで出したか、8切りつきの8を出していれば、場を流して同じ人が続けて出す。 */
 function afterPlay(state: GameState, p: PlayerState): void {
   const f = state.field;
-  if (f === null || !hasEightCutCard(state, f.cards.flatMap((c) => (c.id === null ? [] : [c.id])))) {
+  const kiri = f?.kiri === true;
+  if (f === null || (!kiri && !hasEightCutCard(state, f.cards.flatMap((c) => (c.id === null ? [] : [c.id]))))) {
     afterAct(state, p);
     return;
   }
-  log(state, p.index, 'special', `${p.name}：8切りつきの8で8切り！ 場を流した`);
+  log(state, p.index, 'special', kiri ? `${p.name}：特殊カードで8切り！ 8で場を流した` : `${p.name}：8切りつきの8で8切り！ 場を流した`);
   discardField(state);
   state.passCount = 0;
   state.continuing = false;
@@ -651,34 +671,17 @@ function doFesta(state: GameState, p: PlayerState, card: CardId): EngineResult {
   return OK;
 }
 
-function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, 'wild'>, cards: readonly CardId[] | undefined): EngineResult {
+function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, 'wild' | 'kiri'>, cards: readonly CardId[] | undefined): EngineResult {
   const bad = requirePlayTurn(state, p);
   if (bad) {
     return bad;
   }
+  if (ability !== 'revolution' && ability !== 'overFesta') {
+    // ワイルド・8切りは組と一緒に使う（play の wild / kiri）
+    return fail('bad_action', 'その能力は、カードを出すときに一緒に使います');
+  }
   if (!canUseAbility(state, p, ability)) {
     return fail('cannot_special', '特殊カードを使えません');
-  }
-  if (ability === 'kiri') {
-    if (!canKiri(state, p)) {
-      return fail('cannot_kiri', state.field === null ? '場にカードがありません' : kiriRuleText(state));
-    }
-    useSpecial(p, 'kiri');
-    log(state, p.index, 'special', `${p.name}：特殊カードで8切り！ 場を流した`);
-    discardField(state);
-    state.passCount = 0;
-    state.continuing = false;
-    if (handCount(state, p) === 0) {
-      goOut(state, p);
-      if (checkRoundEnd(state)) {
-        return OK;
-      }
-      state.turn = nextActive(state, p.index);
-    } else {
-      state.turn = p.index;
-    }
-    bump(state);
-    return OK;
   }
   if (ability === 'revolution') {
     useSpecial(p, 'revolution');

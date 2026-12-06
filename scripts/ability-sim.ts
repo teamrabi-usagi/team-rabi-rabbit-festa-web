@@ -4,7 +4,8 @@
 //
 // 使い方（Windows、1本ずつ順番に・優先度を下げて）:
 //   start /b /wait /belownormal node node_modules\vite-node\vite-node.mjs scripts\ability-sim.ts -- run <案> <制限> [ゲーム数] [results]
-//     案:   base（8切り・革命・ワイルド・オーバーフェスタ）／noKiri（8切りを外す）／noWild（ワイルドを外す）
+//     案:   base（8切り・革命・ワイルド・オーバーフェスタ）／noKiri（8切りを外す）／noWild（ワイルドを外す）。ルールはどれも既定値（DEFAULT_RULES）で、選べる能力だけを変える
+//     （scripts/ability-sim-results-old-kiri.jsonl は、前の8切り＝場が1枚出しなら何にでも・★64の8切りつきの8が既定だったときの3案の結果）
 //     制限: all（制限なし）／kiri・revolution・wild・overFesta（1人だけその能力に限る）／none（1人だけ特殊カードを使わない）
 //     ゲーム数の既定は100、results の既定は scripts/ability-sim-results.jsonl
 //   node node_modules\vite-node\vite-node.mjs scripts\ability-sim.ts -- report [results]   … 表にする
@@ -19,9 +20,9 @@ const PLAYERS = 4;
 const GUARD = 20000;
 
 const SCHEMES: Record<string, { label: string; abilities: readonly Ability[] }> = {
-  base: { label: '1. 今のまま（4択）', abilities: ['kiri', 'revolution', 'wild', 'overFesta'] },
-  noKiri: { label: '2. 8切りを外す', abilities: ['revolution', 'wild', 'overFesta'] },
-  noWild: { label: '3. ワイルドを外す', abilities: ['kiri', 'revolution', 'overFesta'] },
+  base: { label: '4択（8切り・革命・ワイルド・オーバーフェスタ）', abilities: ['kiri', 'revolution', 'wild', 'overFesta'] },
+  noKiri: { label: '8切りを外す', abilities: ['revolution', 'wild', 'overFesta'] },
+  noWild: { label: 'ワイルドを外す', abilities: ['kiri', 'revolution', 'overFesta'] },
 };
 
 type Use = Ability | 'unused';
@@ -159,8 +160,8 @@ function report(file: string): void {
     console.log(`| ${SCHEMES[k]?.label} | ${cell('kiri')} | ${cell('revolution')} | ${wild} | ${cell('overFesta')} | ${pct(u.unused, n)} | ${n} |`);
   }
 
-  console.log('\n## ゲームの長さ・詰み・★64の8の8切り（制限なし）\n');
-  console.log('| 案 | ゲーム | 終わった | 詰み | エラー | ラウンド/ゲーム | 行動/ラウンド | ★64の8切り/ラウンド |');
+  console.log('\n## ゲームの長さ・詰み・8切りつきの8の8切り（制限なし）\n');
+  console.log('| 案 | ゲーム | 終わった | 詰み | エラー | ラウンド/ゲーム | 行動/ラウンド | 8切りつきの8/ラウンド |');
   console.log('|---|---|---|---|---|---|---|---|');
   for (const k of schemes) {
     const r = byKey.get(`${k}/all`);

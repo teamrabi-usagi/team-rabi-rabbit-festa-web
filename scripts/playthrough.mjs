@@ -132,14 +132,27 @@ while (guard++ < 3000) {
       humanSpecial += 'overFesta ';
       continue;
     }
-    // 8切りは★50以上の1枚（旧ルールでは切れなかった場）に使う
-    if (!taken.has('kiri') && s.field.strength >= 50 && (await enabled('[data-testid=ability-kiri]'))) {
-      await shot('13-kiri-select');
+    // 8切り：8切りを使うモードにして、場を上回れる8（ID 63〜67）を選んで出す。出せる8がなければやめる
+    if (!taken.has('kiri') && (await enabled('[data-testid=ability-kiri]'))) {
       await page.click('[data-testid=ability-kiri]');
-      await shot('14-kiri-done');
-      taken.add('kiri');
-      humanSpecial += 'kiri ';
-      continue;
+      let done = false;
+      for (const id of s.hand.filter((x) => x >= 63 && x <= 67)) {
+        await page.click(`[data-act=card][data-id="${id}"]`);
+        if (await enabled('[data-testid=play-btn]')) {
+          await shot('13-kiri-select');
+          await page.click('[data-testid=play-btn]');
+          if ((await st()).pendingTake !== null) await page.click('[data-testid=take-no]');
+          await shot('14-kiri-done');
+          taken.add('kiri');
+          humanSpecial += 'kiri ';
+          done = true;
+          break;
+        }
+        await page.click(`[data-act=card][data-id="${id}"]`);
+      }
+      if (done) continue;
+      await page.click('[data-testid=kiri-cancel]');
+      await page.click('[data-testid=special-btn]');
     }
     if (!taken.has('special')) {
       await shot('03-special-select');
