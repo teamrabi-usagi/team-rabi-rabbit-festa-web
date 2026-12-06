@@ -57,6 +57,11 @@ export interface RuleOptions {
   readonly eightCutCard: EightCutRule;
   /** 特殊カードで選べる能力。 */
   readonly allowedAbilities: readonly Ability[];
+  /**
+   * 席ごとに選べる能力を上書きする（シミュレーション用。画面・URLからは指定しない）。
+   * playerAbilities[i] が配列なら、席 i は allowedAbilities の代わりにそれを使う。null・省略は allowedAbilities のまま。
+   */
+  readonly playerAbilities?: readonly (readonly Ability[] | null)[];
   /** ゲーム開始時のライフ。 */
   readonly startingLives: number;
   /** 配る手札の枚数。 */
@@ -81,6 +86,11 @@ export const DEFAULT_RULES: RuleOptions = {
   handSize: 8,
   takeField: true,
 };
+
+/** 席 playerIndex の人が特殊カードで選べる能力（playerAbilities の上書きを反映）。 */
+export function abilitiesFor(options: RuleOptions, playerIndex: number): readonly Ability[] {
+  return options.playerAbilities?.[playerIndex] ?? options.allowedAbilities;
+}
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 5;

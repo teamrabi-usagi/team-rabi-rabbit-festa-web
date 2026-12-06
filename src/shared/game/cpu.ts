@@ -9,6 +9,7 @@
  */
 
 import type { Ability, CardId, Rng } from '../types.js';
+import { abilitiesFor } from '../types.js';
 import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
@@ -203,8 +204,8 @@ function hv(h: readonly number[], rev: boolean, A: Abilities): number {
   return best;
 }
 
-function abilitiesOf(state: GameState): Abilities {
-  const a: readonly Ability[] = state.options.allowedAbilities;
+function abilitiesOf(state: GameState, p: PlayerState): Abilities {
+  const a: readonly Ability[] = abilitiesFor(state.options, p.index);
   return { W: a.includes('wild'), K: a.includes('kiri'), R: a.includes('revolution'), F: a.includes('overFesta') };
 }
 
@@ -257,7 +258,7 @@ function sample<T>(arr: readonly T[], rng: Rng): T {
 // ---------------------------------------------------------------- 手札構築
 
 function decideBuild(state: GameState, p: PlayerState, rng: Rng): Action {
-  const A = abilitiesOf(state);
+  const A = abilitiesOf(state, p);
   const h = tokensOf(p);
   const sc = (x: readonly number[]): number => hv(x, false, A);
   const base = sc(h);
@@ -360,7 +361,7 @@ function partToAction(part: Part): Action {
 }
 
 function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
-  const A = abilitiesOf(state);
+  const A = abilitiesOf(state, p);
   const rev = state.revolution;
   const h = tokensOf(p);
   const hasSP = p.special === 'held';
@@ -448,7 +449,7 @@ function decidePassDraw(state: GameState, p: PlayerState, h: readonly number[], 
   if (rule === 'swap' || rule === 'forced') {
     return 'deck';
   }
-  const A = abilitiesOf(state);
+  const A = abilitiesOf(state, p);
   const rev = state.revolution;
   const pool = unseenCards(state, p);
   let E = 0;
@@ -464,13 +465,13 @@ function decidePassDraw(state: GameState, p: PlayerState, h: readonly number[], 
 
 /** takeField：加えたほうが手札の評価が上がる（組がつながる・強い組になる）ときだけ加える。 */
 function decideTakeField(state: GameState, p: PlayerState, cards: readonly CardId[]): Action {
-  const A = abilitiesOf(state);
+  const A = abilitiesOf(state, p);
   const h = tokensOf(p);
   return { type: 'takeField', take: hv(h.concat(cards), state.revolution, A) > hv(h, state.revolution, A) };
 }
 
 function decideSwapDiscard(state: GameState, p: PlayerState): Action {
-  const A = abilitiesOf(state);
+  const A = abilitiesOf(state, p);
   const h = tokensOf(p);
   let best: CardId = p.hand[0] as CardId;
   let bestV = -Infinity;

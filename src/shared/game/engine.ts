@@ -4,6 +4,7 @@
  */
 
 import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
+import { abilitiesFor } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
 import { KIRI_STAR_LIMIT, MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, eightCutCardId, shuffleInPlace } from '../rules/cards.js';
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
@@ -165,7 +166,7 @@ function nextActive(state: GameState, from: number): number {
 }
 
 export function canUseAbility(state: GameState, p: PlayerState, ability: Ability): boolean {
-  return p.special === 'held' && state.options.allowedAbilities.includes(ability);
+  return p.special === 'held' && abilitiesFor(state.options, p.index).includes(ability);
 }
 
 /** 場のカードから表示用のカード列（数字の昇順）を返す。 */
@@ -222,7 +223,7 @@ function wildSingleFallback(state: GameState, p: PlayerState): boolean {
     p.special === 'held' &&
     p.hand.length === 0 &&
     state.field === null &&
-    !state.options.allowedAbilities.includes('revolution')
+    !abilitiesFor(state.options, p.index).includes('revolution')
   );
 }
 
