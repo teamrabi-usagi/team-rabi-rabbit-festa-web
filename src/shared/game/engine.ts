@@ -6,7 +6,7 @@
 import type { Ability, CardId, Rng, RuleOptions } from '../types.js';
 import { abilitiesFor } from '../types.js';
 import { ABILITY_LABELS, DEFAULT_RULES, MAX_PLAYERS, MIN_PLAYERS } from '../types.js';
-import { MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, eightCutCardId, shuffleInPlace } from '../rules/cards.js';
+import { MAX_NUMBER, MIN_NUMBER, allCardIds, cardNumber, cardStar, eightCutCardId, setDeckLayout, shuffleInPlace } from '../rules/cards.js';
 import { WILD_SINGLE, beats, describeCombo, interpretCombo, type Combo, type ComboKind } from '../rules/combos.js';
 import type { FieldCard, FieldState, GameState, LogKind, PlayerState, RabbitEightDeclaration } from './state.js';
 
@@ -61,6 +61,7 @@ export function createGame(setup: readonly PlayerSetup[], options: RuleOptions =
   if (setup.length < MIN_PLAYERS || setup.length > MAX_PLAYERS) {
     throw new Error(`createGame(): player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${setup.length}`);
   }
+  setDeckLayout(options.deckLayout ?? 'rare-strong');
   const players: PlayerState[] = setup.map((s, index) => ({
     index,
     name: s.name,

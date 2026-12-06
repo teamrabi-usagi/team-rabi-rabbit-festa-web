@@ -5,20 +5,46 @@
  * （2026-12-04 オーナー決定：旧番号の数字 n を 13−n に付け替えた。★の値は各カードでそのまま。）
  */
 
-import type { CardId, EightCutRule, Rng } from '../types.js';
+import type { CardId, DeckLayout, EightCutRule, Rng } from '../types.js';
 
-export const MIN_NUMBER = 1;
-export const MAX_NUMBER = 13;
+/*
+ * カード構成（deckLayout）。既定は 'rare-strong'（上の説明のとおり）。
+ * 'count-equals-number'（シミュレーション用の案）：数字0〜12、枚数は数字と同じ（0だけ1枚、1が1枚、2が2枚 … 12が12枚、計79枚）。
+ * ★は数字の昇順に★0から（0が★0、1が★1、2が★2・★3 … 12が★67〜★78）＝ ★ = ID。強さはどちらも★が大きいほど強い。
+ * createGame が options.deckLayout で切り替える（モジュール全体で1つ。MIN_NUMBER などは切り替えに合わせて変わる）。
+ */
+let layout: DeckLayout = 'rare-strong';
+export let MIN_NUMBER = 1;
+export let MAX_NUMBER = 13;
+let NUMBERS: number[] = buildNumbers();
+export let DECK_SIZE = NUMBERS.length; // 79
 
-const NUMBERS: number[] = [];
-for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
-  const count = countOfNumber(v);
-  for (let k = 0; k < count; k++) {
-    NUMBERS.push(v);
+function buildNumbers(): number[] {
+  const out: number[] = [];
+  for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
+    const count = countOfNumber(v);
+    for (let k = 0; k < count; k++) {
+      out.push(v);
+    }
   }
+  return out;
 }
 
-export const DECK_SIZE = NUMBERS.length; // 79
+/** カード構成を切り替える。 */
+export function setDeckLayout(next: DeckLayout): void {
+  if (next === layout) {
+    return;
+  }
+  layout = next;
+  MIN_NUMBER = next === 'rare-strong' ? 1 : 0;
+  MAX_NUMBER = next === 'rare-strong' ? 13 : 12;
+  NUMBERS = buildNumbers();
+  DECK_SIZE = NUMBERS.length;
+}
+
+export function deckLayout(): DeckLayout {
+  return layout;
+}
 
 export function cardNumber(id: CardId): number {
   const v = NUMBERS[id];
@@ -32,15 +58,15 @@ export function cardStar(id: CardId): number {
   if (id < 0 || id >= DECK_SIZE) {
     throw new Error(`cardStar(): unknown card id ${id}`);
   }
-  return id + 1;
+  return layout === 'rare-strong' ? id + 1 : id;
 }
 
-/** その数字のカードの枚数（例：1 → 12枚、11 → 2枚、12・13 → 1枚）。 */
+/** その数字のカードの枚数（例：1 → 12枚、11 → 2枚、12・13 → 1枚。count-equals-number では 0 → 1枚、v → v枚）。 */
 export function countOfNumber(v: number): number {
   if (!Number.isInteger(v) || v < MIN_NUMBER || v > MAX_NUMBER) {
     throw new Error(`countOfNumber(): unknown number ${v}`);
   }
-  return Math.max(1, MAX_NUMBER - v);
+  return layout === 'rare-strong' ? Math.max(1, MAX_NUMBER - v) : Math.max(1, v);
 }
 
 /** その数字のカードの★のうち最大のもの（例：5 → ★50）。 */
