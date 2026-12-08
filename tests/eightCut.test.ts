@@ -1,10 +1,11 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { applyAction, playOptions } from '../src/shared/game/engine.js';
 import { decideCpuAction } from '../src/shared/game/cpu.js';
 import type { GameState } from '../src/shared/game/state.js';
 import { cardStar, eightCutCardId } from '../src/shared/rules/cards.js';
 import type { CardId, EightCutRule } from '../src/shared/types.js';
-import { DEFAULT_RULES, normalizeRules } from '../src/shared/types.js';
+import { normalizeRules } from '../src/shared/types.js';
 import { card, playState } from './cardHelpers.js';
 import { runCpuGame, yieldToEventLoop } from './simHelpers.js';
 import { seededRng } from './rng.js';
@@ -16,7 +17,7 @@ function act(state: GameState, p: number, action: Parameters<typeof applyAction>
 
 describe('8切りつきの8（eightCutCard）', () => {
   it("既定はなし（'off'）。'weakest' は8の中で一番弱いカード（★64）、'strongest' は★68", () => {
-    expect(DEFAULT_RULES.eightCutCard).toBe('off');
+    expect(RS_RULES.eightCutCard).toBe('off');
     expect(cardStar(eightCutCardId('weakest')!)).toBe(64);
     expect(cardStar(eightCutCardId('strongest')!)).toBe(68);
     expect(eightCutCardId('off')).toBeNull();
@@ -134,7 +135,7 @@ describe("CPUだけで最後まで遊ぶ（eightCutCard='strongest'）", () => {
       let cuts = 0;
       for (let seed = 1; seed <= 100; seed++) {
         await yieldToEventLoop();
-        const { state, stats } = runCpuGame(n, seed * 7919 + n, { ...DEFAULT_RULES, eightCutCard: 'strongest' });
+        const { state, stats } = runCpuGame(n, seed * 7919 + n, { ...RS_RULES, eightCutCard: 'strongest' });
         expect(state.phase).toBe('gameOver');
         cuts += stats.eightCut;
       }

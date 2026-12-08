@@ -1,21 +1,22 @@
 /**
- * カードの定義。通常カード79枚：数字1〜13。数字が大きいほど強く（★が高く）、枚数は少ない。
- * 各数字の枚数は 13−数字（12と13は1枚ずつ）：1が12枚、2が11枚 … 11が2枚。
- * ★は数字の昇順に★1から1ずつ上がる（1は★1〜12、13は★79）。IDを数字の昇順（同じ数字は★の低い順）に振るので ★ = ID + 1。
- * （2026-12-04 オーナー決定：旧番号の数字 n を 13−n に付け替えた。★の値は各カードでそのまま。）
+ * カードの定義。通常カード79枚。
+ * 既定のカード構成 'small-strong'（2026-12-08 オーナー決定）：数字0〜12、各数字の枚数は数字と同じ（0だけ1枚。1が1枚、2が2枚 … 12が12枚）。
+ * ★は数字の昇順に★0から1ずつ上がる（0が★0、1が★1、2が★2・★3 … 12が★67〜★78）＝ ★ = ID。
+ * 強さ：ふだん（小さいうさぎコンテスト）は★が小さいほど強い（0・★0が最強）。革命中（大きいうさぎコンテスト）は★が大きいほど強い。
+ * IDは数字の昇順（同じ数字は★の小さい順）に振る。
  */
 
 import type { CardId, DeckLayout, EightCutRule, Rng } from '../types.js';
 
 /*
- * カード構成（deckLayout）。既定は 'rare-strong'（上の説明のとおり）。
- * 'count-equals-number'（シミュレーション用の案）：数字0〜12、枚数は数字と同じ（0だけ1枚、1が1枚、2が2枚 … 12が12枚、計79枚）。
- * ★は数字の昇順に★0から（0が★0、1が★1、2が★2・★3 … 12が★67〜★78）＝ ★ = ID。強さはどちらも★が大きいほど強い。
+ * カード構成（deckLayout）。既定は 'small-strong'（上の説明のとおり）。オプション：
+ * - 'count-equals-number'：カードは small-strong と同じ（数字0〜12・枚数＝数字・★0〜★78）で、ふだん★が大きいほど強い。
+ * - 'rare-strong'（旧既定）：数字1〜13、各数字の枚数は 13−数字（12と13は1枚ずつ）。★1〜★79（★ = ID + 1）。ふだん★が大きいほど強い。
  * createGame が options.deckLayout で切り替える（モジュール全体で1つ。MIN_NUMBER などは切り替えに合わせて変わる）。
  */
-let layout: DeckLayout = 'rare-strong';
-export let MIN_NUMBER = 1;
-export let MAX_NUMBER = 13;
+let layout: DeckLayout = 'small-strong';
+export let MIN_NUMBER = 0;
+export let MAX_NUMBER = 12;
 let NUMBERS: number[] = buildNumbers();
 export let DECK_SIZE = NUMBERS.length; // 79
 
@@ -46,6 +47,31 @@ export function deckLayout(): DeckLayout {
   return layout;
 }
 
+/** ふだん（革命していないとき）★が小さいほど強いカード構成か（'small-strong'）。 */
+export function smallStrong(): boolean {
+  return layout === 'small-strong';
+}
+
+/** 今の強さの向きで★が大きいほど強いか（revolution＝革命中）。small-strong ではふだん false、革命中 true。 */
+export function bigStarStrong(revolution: boolean): boolean {
+  return smallStrong() === revolution;
+}
+
+/** 強さの向きの呼び名：★が小さいほど強い向きは「小さいうさぎコンテスト！」、大きいほど強い向きは「大きいうさぎコンテスト！」。 */
+export function contestName(revolution: boolean): string {
+  return bigStarStrong(revolution) ? '大きいうさぎコンテスト！' : '小さいうさぎコンテスト！';
+}
+
+/** 組の強さとして使う★：ふだん一番強いカードの★（small-strong は★の最小、ほかは★の最大）。革命中もこの値で比べる。 */
+export function comboStrength(stars: readonly number[]): number {
+  return smallStrong() ? Math.min(...stars) : Math.max(...stars);
+}
+
+/** ★ a が ★ b より、ふだんの向きで強いか（small-strong は小さいほう、ほかは大きいほう）。 */
+export function starStrongerNormally(a: number, b: number): boolean {
+  return smallStrong() ? a < b : a > b;
+}
+
 export function cardNumber(id: CardId): number {
   const v = NUMBERS[id];
   if (v === undefined) {
@@ -61,7 +87,7 @@ export function cardStar(id: CardId): number {
   return layout === 'rare-strong' ? id + 1 : id;
 }
 
-/** その数字のカードの枚数（例：1 → 12枚、11 → 2枚、12・13 → 1枚。count-equals-number では 0 → 1枚、v → v枚）。 */
+/** その数字のカードの枚数（small-strong・count-equals-number では 0 → 1枚、v → v枚。rare-strong では 1 → 12枚、11 → 2枚、12・13 → 1枚）。 */
 export function countOfNumber(v: number): number {
   if (!Number.isInteger(v) || v < MIN_NUMBER || v > MAX_NUMBER) {
     throw new Error(`countOfNumber(): unknown number ${v}`);
@@ -69,7 +95,7 @@ export function countOfNumber(v: number): number {
   return layout === 'rare-strong' ? Math.max(1, MAX_NUMBER - v) : Math.max(1, v);
 }
 
-/** その数字のカードの★のうち最大のもの（例：5 → ★50）。 */
+/** その数字のカードの★のうち最大のもの（例：small-strong の 3 → ★6）。 */
 export function maxStarOfNumber(v: number): number {
   const last = NUMBERS.lastIndexOf(v);
   if (last < 0) {
@@ -78,12 +104,21 @@ export function maxStarOfNumber(v: number): number {
   return cardStar(last);
 }
 
-/** 8切りつきの8のカード（'weakest' は8の★64、'strongest' は8の★68。'off' なら null）。 */
+/** その数字のカードの★のうち最小のもの（例：small-strong の 3 → ★4）。 */
+export function minStarOfNumber(v: number): number {
+  const first = NUMBERS.indexOf(v);
+  if (first < 0) {
+    throw new Error(`minStarOfNumber(): unknown number ${v}`);
+  }
+  return cardStar(first);
+}
+
+/** 8切りつきの8のカード（8の中でふだん一番弱い／一番強いカード。small-strong では 'weakest' が★36、'strongest' が★29。'off' なら null）。 */
 export function eightCutCardId(rule: EightCutRule): CardId | null {
   if (rule === 'off') {
     return null;
   }
-  return rule === 'weakest' ? NUMBERS.indexOf(8) : NUMBERS.lastIndexOf(8);
+  return (rule === 'weakest') !== smallStrong() ? NUMBERS.indexOf(8) : NUMBERS.lastIndexOf(8);
 }
 
 export function allCardIds(): CardId[] {
@@ -100,7 +135,7 @@ export function shuffleInPlace<T>(arr: T[], rng: Rng): T[] {
   return arr;
 }
 
-/** 表示用の並び（数字の昇順、同じ数字は★の低い順＝弱い順）＝ID昇順。 */
+/** 表示用の並び（数字の昇順、同じ数字は★の小さい順）＝ID昇順。 */
 export function sortHand(hand: readonly CardId[]): CardId[] {
   return [...hand].sort((a, b) => a - b);
 }

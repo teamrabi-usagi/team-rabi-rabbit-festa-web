@@ -11,7 +11,7 @@
 
 import type { Ability, CardId, Rng } from '../types.js';
 import { abilitiesFor } from '../types.js';
-import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from '../rules/cards.js';
+import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar, comboStrength, smallStrong } from '../rules/cards.js';
 import type { ComboKind } from '../rules/combos.js';
 import { MAX_LEAD_SIZE, beats } from '../rules/combos.js';
 import { canFesta, canKiri, handCount, hasEightCutCard, isEight, overFestaOptions, playOptions, rabbitEightMatch, type Action } from './engine.js';
@@ -48,14 +48,13 @@ const KIRI_LEAD_BONUS = 0.6;
 const BUILD_MARGIN = 0.2;
 const DP_MAX = 14;
 
+/** 組の強さ（engine と同じ comboStrength。ワイルドの★は数えない。ワイルドだけならふだん一番弱い値）。 */
 function strOf(tokens: readonly number[]): number {
-  let m = 0;
-  for (const t of tokens) {
-    if (t !== SP) {
-      m = Math.max(m, cardStar(t));
-    }
+  const stars = tokens.filter((t) => t !== SP).map(cardStar);
+  if (stars.length === 0) {
+    return smallStrong() ? DECK_SIZE : 0;
   }
-  return m;
+  return comboStrength(stars);
 }
 
 /** 手札から作れる組（引数の hand 内の位置をビットで持つ）。 */
@@ -78,7 +77,8 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
     const tokens = idx.map((i) => hand[i] as number);
     out.push({ mask, part: { tokens, kind, size: idx.length, str: strOf(tokens), lo, wildAs } });
   };
-  // ワイルドは一番上の数字の代わりになれない：ワイルド1枚だけの組・ワイルドが階段の一番上になる組は作らない。
+  // ワイルドは一番強い数字の代わりになれない：ワイルド1枚だけの組・ワイルドが階段の一番強い端（small-strong は一番下、ほかは一番上）になる組は作らない。
+  const ss = smallStrong();
   hand.forEach((t, i) => {
     if (t !== SP) add([i], 'single', cardNumber(t), null);
   });
@@ -96,21 +96,22 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
     }
   }
   const withW = (v: number): number[] => (byV[v] as number[]).concat(w >= 0 ? [w] : []);
+  const onlyReal = (v: number): number[] => byV[v] as number[];
   for (let v = MIN_NUMBER; v < MAX_NUMBER; v++) {
-    for (const a of withW(v)) {
-      for (const b of byV[v + 1] as number[]) {
+    for (const a of ss ? onlyReal(v) : withW(v)) {
+      for (const b of ss ? withW(v + 1) : onlyReal(v + 1)) {
         if (a === b) continue;
-        const wildAs = a === w ? v : null;
+        const wildAs = a === w ? v : b === w ? v + 1 : null;
         add([a, b], 'stairs', v, wildAs);
       }
     }
   }
   for (let v = MIN_NUMBER; v + 2 <= MAX_NUMBER; v++) {
-    for (const a of withW(v)) {
+    for (const a of ss ? onlyReal(v) : withW(v)) {
       for (const b of withW(v + 1)) {
-        for (const c of byV[v + 2] as number[]) {
-          if (a === w && b === w) continue;
-          const wildAs = a === w ? v : b === w ? v + 1 : null;
+        for (const c of ss ? withW(v + 2) : onlyReal(v + 2)) {
+          if ((a === w ? 1 : 0) + (b === w ? 1 : 0) + (c === w ? 1 : 0) > 1) continue;
+          const wildAs = a === w ? v : b === w ? v + 1 : c === w ? v + 2 : null;
           add([a, b, c], 'stairs', v, wildAs);
         }
       }
@@ -119,15 +120,20 @@ function combos(hand: readonly number[]): { mask: number; part: Part }[] {
   return out;
 }
 
-const sv = (str: number, rev: boolean): number => (rev ? (DECK_SIZE + 1 - str) / (DECK_SIZE + 1) : str / DECK_SIZE);
+/** 組の強さを0〜1に（今の向きで強いほど大きい）。small-strong は★を裏返して（★0 → 79）同じ式を使う。 */
+const sv = (strIn: number, rev: boolean): number => {
+  const str = smallStrong() ? DECK_SIZE - strIn : strIn;
+  return rev ? (DECK_SIZE + 1 - str) / (DECK_SIZE + 1) : str / DECK_SIZE;
+};
 const cval = (p: Part, rev: boolean): number => -1 + 0.9 * sv(p.str, rev) ** 2;
 
 const cache = new Map<string, DpResult>();
 
 /** 手札の最適な分け方（評価値が高いほど良い）。 */
 function dp(handIn: readonly number[], rev: boolean): DpResult {
-  // 強い順（ID の大きい順。特殊カード SP は先頭）
-  const hand = [...handIn].sort((a, b) => (a === SP ? -1 : b === SP ? 1 : b - a));
+  // ふだん強い順（small-strong は ID の小さい順、ほかは大きい順。特殊カード SP は先頭）
+  const ss = smallStrong();
+  const hand = [...handIn].sort((a, b) => (a === SP ? -1 : b === SP ? 1 : ss ? a - b : b - a));
   const key = (rev ? 'r' : 'n') + hand.join(',');
   const hit = cache.get(key);
   if (hit !== undefined) {
@@ -303,7 +309,7 @@ interface Candidate {
 const BIG_COMBO_LIMIT = 400;
 
 /**
- * 手札から作れる size 枚（4枚以上）の階段・同じ数字。hand に SP（ワイルド）を含めてよい（1つの組に1枚まで・一番上の数字には使わない）。
+ * 手札から作れる size 枚（4枚以上）の階段・同じ数字。hand に SP（ワイルド）を含めてよい（1つの組に1枚まで・一番強い数字には使わない）。
  * 数が多くなりすぎないよう BIG_COMBO_LIMIT 個で打ち切る。
  */
 function bigCombos(hand: readonly number[], kind: ComboKind, size: number): Part[] {
@@ -343,8 +349,8 @@ function bigCombos(hand: readonly number[], kind: ComboKind, size: number): Part
         for (const t of byV[v] as number[]) {
           if (!walk(v + 1, [...acc, t], usedW, wildAs)) return false;
         }
-        // ワイルドは1枚まで・一番上の数字には使わない
-        if (hasW && !usedW && v !== top) {
+        // ワイルドは1枚まで・一番強い数字（small-strong は一番下、ほかは一番上）には使わない
+        if (hasW && !usedW && v !== (smallStrong() ? lo : top)) {
           if (!walk(v + 1, [...acc, SP], true, v)) return false;
         }
         return true;

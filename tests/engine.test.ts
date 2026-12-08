@@ -1,3 +1,4 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import {
   abilityAvailability,
@@ -13,7 +14,7 @@ import {
 import { cardNumber, cardStar } from '../src/shared/rules/cards.js';
 import type { GameState } from '../src/shared/game/state.js';
 import type { CardId } from '../src/shared/types.js';
-import { DEFAULT_RULES } from '../src/shared/types.js';
+
 import { toPlayerView } from '../src/shared/game/view.js';
 import { card, playState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
@@ -33,7 +34,7 @@ function act(state: GameState, p: number, action: Parameters<typeof applyAction>
 
 describe('準備', () => {
   it('手札8枚・捨て札の山は空・残りが山札。特殊カードは手元に1枚。親から手札構築', () => {
-    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }, { name: 'D', isCpu: true }], DEFAULT_RULES, seededRng(3));
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }, { name: 'D', isCpu: true }], RS_RULES, seededRng(3));
     expect(s.phase).toBe('build');
     for (const p of s.players) {
       expect(p.hand).toHaveLength(8);
@@ -50,7 +51,7 @@ describe('準備', () => {
 
 describe('手札構築', () => {
   it('捨て札の山は空から始まる。捨てた枚数だけ山札の上から引き、捨てたカードを捨て札の山に置く', () => {
-    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(5));
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], RS_RULES, seededRng(5));
     expect(s.discard).toEqual([]);
     // 79枚から8枚ずつ配った残りが山札
     expect(s.deck).toHaveLength(79 - 24);
@@ -68,7 +69,7 @@ describe('手札構築', () => {
   });
 
   it('手札構築でも捨て札の山からは引けない。捨てられるのは山札の枚数まで', () => {
-    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(5));
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], RS_RULES, seededRng(5));
     const p = s.players[s.turn]!;
     s.discard = s.deck.splice(0, s.deck.length - 2);
     const r = applyAction(s, p.index, { type: 'build', discard: p.hand.slice(0, 3) });
@@ -79,7 +80,7 @@ describe('手札構築', () => {
   });
 
   it('全員が終えたら大富豪フェーズ（最初に出す人はランダム）', () => {
-    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(5));
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], RS_RULES, seededRng(5));
     for (let i = 0; i < 3; i++) act(s, s.turn, { type: 'build', discard: [] });
     expect(s.phase).toBe('play');
     expect(s.leader).not.toBeNull();
@@ -699,7 +700,7 @@ describe('オーバーフェスタ（特殊カード）', () => {
 
 describe('捨て札の山の見え方', () => {
   it('プレイヤーに見えるのは一番上の1枚と枚数だけ', () => {
-    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(3));
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], RS_RULES, seededRng(3));
     expect(toPlayerView(s, 0).discardTop).toBeNull();
     s.discard = s.deck.splice(0, 8);
     const v = toPlayerView(s, 0);
@@ -709,7 +710,7 @@ describe('捨て札の山の見え方', () => {
   });
 
   it('手札構築のログに捨てたカードの中身を書かない。自分が置いたカードは覚えていて、ラウンドごとに忘れる', () => {
-    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(3));
+    const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], RS_RULES, seededRng(3));
     const p = s.players[s.turn]!;
     const d = p.hand.slice(0, 2);
     act(s, p.index, { type: 'build', discard: d });

@@ -1,3 +1,4 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, startNextRound, type Action } from '../src/shared/game/engine.js';
 import type { GameState } from '../src/shared/game/state.js';
@@ -18,25 +19,7 @@ function sideFor(s: GameState, p = 0): 'front' | 'back' {
 }
 
 describe('強さの向きカード', () => {
-  it('表は「★1 ＜＜＜ ★79」（左に★1・右に★79）、裏は「★79 ＜＜＜ ★1」（左に★79・右に★1）', () => {
-    const front = directionCardSvg('front');
-    const back = directionCardSvg('back');
-    expect(front).toContain('direction-front');
-    expect(back).toContain('direction-back');
-    // ★のマーク（中に数字）：大きな表示・左上・右下（180度回転）の順に、どれも「弱い側, 強い側」
-    const stars = (svg: string): number[] => [...svg.matchAll(/class="dir-star"[^>]*>(\d+)</g)].map((m) => Number(m[1]));
-    expect(stars(front)).toEqual([1, 79, 1, 79, 1, 79]);
-    expect(stars(back)).toEqual([79, 1, 79, 1, 79, 1]);
-    // 通常カードと同じ黄色の星（中の数字ごとに1つ）
-    expect(front.match(/fill="#ffd54f"/g)).toHaveLength(6);
-    expect(front).toMatch(/<g transform="rotate\(180 [^"]*"><path[^>]*\/><text class="dir-star"[^>]*>1<\/text><text[^>]*>＜</);
-    // カードの数字（13）では示さない
-    expect(front).not.toMatch(/>13</);
-    expect(back).not.toMatch(/>13</);
-    expect(front).toContain('ふだん');
-    expect(back).toContain('革命中');
-  });
-
+  // 絵（表＝小さいうさぎコンテスト・裏＝大きいうさぎコンテスト）は smallStrong.test.ts。ここは旧構成 rare-strong でも裏返りが同じことを確かめる。
   it('ゲームの最初のラウンドは表', () => {
     const s = createGame([{ name: 'A', isCpu: false }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], undefined, seededRng(3));
     expect(sideFor(s)).toBe('front');
@@ -76,7 +59,7 @@ describe('サマリーカード', () => {
     // 8切りは手札の8と一緒に使う（前の「場が1枚出しなら何にでも」ではない）
     expect(t).toContain('手札の8を含む組と一緒に使う');
     expect(t).not.toContain('1枚出しなら何にでも');
-    expect(t).toContain('数字が小さいほど');
+    expect(t).toContain('小さい⇔大きいうさぎコンテスト');
     expect(t).toContain('1枚だけでは出せない');
     // 特殊カードと同じアイコン（8切りの赤い斜線・革命の矢印）
     expect(specialCardSvg()).toContain('M-8 7L8 -7');

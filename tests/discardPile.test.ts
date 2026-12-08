@@ -1,3 +1,4 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { applyAction } from '../src/shared/game/engine.js';
 import type { GameState } from '../src/shared/game/state.js';

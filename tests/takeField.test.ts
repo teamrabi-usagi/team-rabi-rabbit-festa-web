@@ -1,9 +1,10 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { applyAction, canPass, playOptions } from '../src/shared/game/engine.js';
 import { decideCpuAction } from '../src/shared/game/cpu.js';
 import type { GameState } from '../src/shared/game/state.js';
 import { toPlayerView } from '../src/shared/game/view.js';
-import { DEFAULT_RULES, normalizeRules } from '../src/shared/types.js';
+import { normalizeRules } from '../src/shared/types.js';
 import { card, playState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
 
@@ -14,7 +15,7 @@ function act(state: GameState, p: number, action: Parameters<typeof applyAction>
 
 describe('場のカードを手札に加える（takeField、既定 true）', () => {
   it('既定で有効。設定で切り替えられる', () => {
-    expect(DEFAULT_RULES.takeField).toBe(true);
+    expect(RS_RULES.takeField).toBe(true);
     expect(normalizeRules({ takeField: false }).takeField).toBe(false);
   });
 

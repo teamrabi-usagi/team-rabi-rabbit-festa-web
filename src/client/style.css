@@ -226,13 +226,24 @@ button.card:hover:not(:disabled) {
   margin-left: auto;
   font-size: 0.9rem;
 }
-.rev-banner {
-  background: var(--rev);
-  color: #fff;
+/* 強さの向き：ふだんは「小さいうさぎコンテスト！」（ミント）、革命中は「大きいうさぎコンテスト！」（赤紫、点滅） */
+.contest-banner {
+  background: #c8f2df;
+  color: #004d40;
   font-weight: 900;
   padding: 4px 16px;
   border-radius: 999px;
-  border: 2px solid #ffcdd2;
+  border: 2px solid #00897b;
+}
+.contest-banner small {
+  font-weight: 700;
+  opacity: 0.85;
+  margin-left: 4px;
+}
+.rev-banner {
+  background: linear-gradient(90deg, #ff7043, #d81b60, #6a1b9a);
+  color: #fff8e1;
+  border: 2px solid #ffca28;
   animation: pulse 1.4s infinite;
 }
 @keyframes pulse {

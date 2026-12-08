@@ -1,7 +1,8 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { abilityAvailability, applyAction, rabbitEightMatch } from '../src/shared/game/engine.js';
 import { decideCpuAction } from '../src/shared/game/cpu.js';
-import { DEFAULT_RULES, abilitiesFor, normalizeRules } from '../src/shared/types.js';
+import { abilitiesFor, normalizeRules } from '../src/shared/types.js';
 import { cardStar } from '../src/shared/rules/cards.js';
 import { card, playState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
@@ -10,11 +11,11 @@ const single13 = { kind: 'single' as const, size: 1, strength: cardStar(card(13)
 
 describe('席ごとに選べる能力（playerAbilities、シミュレーション用）', () => {
   it('省略・null の席は allowedAbilities のまま、配列の席はそれだけ', () => {
-    expect(abilitiesFor(DEFAULT_RULES, 0)).toEqual(DEFAULT_RULES.allowedAbilities);
-    const r = { ...DEFAULT_RULES, playerAbilities: [['kiri'] as const, null] };
+    expect(abilitiesFor(RS_RULES, 0)).toEqual(RS_RULES.allowedAbilities);
+    const r = { ...RS_RULES, playerAbilities: [['kiri'] as const, null] };
     expect(abilitiesFor(r, 0)).toEqual(['kiri']);
-    expect(abilitiesFor(r, 1)).toEqual(DEFAULT_RULES.allowedAbilities);
-    expect(abilitiesFor(r, 2)).toEqual(DEFAULT_RULES.allowedAbilities);
+    expect(abilitiesFor(r, 1)).toEqual(RS_RULES.allowedAbilities);
+    expect(abilitiesFor(r, 2)).toEqual(RS_RULES.allowedAbilities);
   });
 
   it('URL・画面の設定（normalizeRules）からは指定できない', () => {

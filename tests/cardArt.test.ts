@@ -8,12 +8,24 @@ function pipCount(svg: string): number {
 }
 
 describe('カードの絵：枚数の●', () => {
-  it('各数字の枚数（1は12枚 … 11は2枚、12と13は1枚）', () => {
-    const want = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1];
+  it('各数字の枚数（0は1枚、v は v 枚：12は12枚）', () => {
+    expect([MIN_NUMBER, MAX_NUMBER]).toEqual([0, 12]);
     for (let v = MIN_NUMBER; v <= MAX_NUMBER; v++) {
-      expect(countOfNumber(v)).toBe(want[v - 1]);
-      expect(Array.from({ length: DECK_SIZE }, (_, id) => id).filter((id) => cardNumber(id) === v)).toHaveLength(want[v - 1]!);
+      const want = Math.max(1, v);
+      expect(countOfNumber(v)).toBe(want);
+      expect(Array.from({ length: DECK_SIZE }, (_, id) => id).filter((id) => cardNumber(id) === v)).toHaveLength(want);
     }
+  });
+
+  it('一番強い0のカードだけ金の枠と後光（champion-glow）・王冠のうさぎ', () => {
+    for (let id = 0; id < DECK_SIZE; id++) {
+      const svg = cardFaceSvg(id);
+      expect(svg.includes('champion-glow')).toBe(cardNumber(id) === 0);
+    }
+    // 王冠（LOOKS の crown）は0だけ
+    const crown = 'M39 50l3 -10l5 6l3 -9l3 9l5 -6l3 10z';
+    expect(cardFaceSvg(0)).toContain(crown);
+    expect(Array.from({ length: DECK_SIZE - 1 }, (_, i) => cardFaceSvg(i + 1)).some((s) => s.includes(crown))).toBe(false);
   });
 
   it('すべての通常カードに、上端と下端の真ん中に、その数字の枚数と同じ数の●がある', () => {

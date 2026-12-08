@@ -5,7 +5,7 @@
 
 import type { Ability, CardId } from '../../shared/types.js';
 import { ABILITY_LABELS } from '../../shared/types.js';
-import { cardNumber, cardStar, eightCutCardId } from '../../shared/rules/cards.js';
+import { bigStarStrong, cardNumber, cardStar, comboStrength, contestName, eightCutCardId } from '../../shared/rules/cards.js';
 import { describeCombo, KIND_LABELS, type Combo } from '../../shared/rules/combos.js';
 import type { PlayerView, PublicPlayerView } from '../../shared/game/view.js';
 import type { AbilityAvailability, OverFestaOptions, RabbitEightMatch } from '../../shared/game/engine.js';
@@ -119,6 +119,11 @@ function fieldView(v: PlayerView): string {
     </div>`;
 }
 
+/** 今の強さの向きで強い★の言い方（「★が小さい」「★が大きい」）。 */
+function strongerWord(revolution: boolean): string {
+  return bigStarStrong(revolution) ? '★が大きい' : '★が小さい';
+}
+
 /** 強さの向きカードの裏返しの長さ（ミリ秒）。 */
 export const DIRECTION_FLIP_MS = 600;
 /** 最後に描いた強さの向き（null＝まだ描いていない）と、裏返しが始まった時刻。 */
@@ -143,8 +148,9 @@ function directionView(v: PlayerView): string {
   const side = directionSide(v.revolution);
   return `
     <div class="direction">
-      <button class="card direction-card ${flipping ? 'flipping' : ''}" data-act="direction-skip" data-testid="direction-card" data-side="${side}" ${flipping ? `style="animation-delay:-${elapsed}ms"` : ''} title="強さの向きカード：${v.revolution ? '裏（革命中）。★79＜★1（★が小さいほど強い）' : '表（ふだん）。★1＜★79（★が大きいほど強い）'}">${directionCardSvg(side)}</button>
+      <button class="card direction-card ${flipping ? 'flipping' : ''}" data-act="direction-skip" data-testid="direction-card" data-side="${side}" ${flipping ? `style="animation-delay:-${elapsed}ms"` : ''} title="強さの向きカード：${v.revolution ? '裏（革命中）' : '表（ふだん）'}。${contestName(v.revolution)}（${strongerWord(v.revolution)}ほど強い）">${directionCardSvg(side)}</button>
       <div class="pile-label">${v.revolution ? '<b class="rev-text">裏：革命中</b>' : '表：ふだん'}</div>
+      <div class="pile-label" data-testid="direction-contest">${contestName(v.revolution)}</div>
     </div>`;
 }
 
@@ -286,14 +292,14 @@ function playControls(v: PlayerView, ui: UiState, c: Controls): string {
   if (f === null) {
     need = v.continuing ? '革命を使いました。続けて出してください。' : 'あなたが出す番です（場は空）。1枚出し・階段（2〜3枚）・同じ数字（2〜3枚）から選んで出してください。';
   } else {
-    need = `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${v.revolution ? '★がより低い' : '★がより高い'}同じ型・同じ枚数（${f.size}枚）の組なら出せます。`;
+    need = `場：${KIND_LABELS[f.kind]}${f.size}枚・★${f.strength}。${bigStarStrong(v.revolution) ? '★がより大きい' : '★がより小さい'}同じ型・同じ枚数（${f.size}枚）の組なら出せます。`;
     if (!c.anyPlay) need += ' 出せる組がありません。';
     const festaNums = [...new Set(c.festaCards.map(cardNumber))];
     if (festaNums.length > 0) need += ` フェスタ：${festaNums.map((t) => festaTargetText(f, t)).join('か、')}にできます（光っているカードを選ぶ）。`;
     if (v.continuing) need = '革命を使いました。続けて出すか、パスしてください。 ' + need;
   }
   return `
-    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（ワイルドは一番上の数字の代わりにはなれません）。 ' : ''}${ui.kiriMode ? '<b class="wild-note">8切りを使うモード：</b>8を含む組を選んで「出す」。出した後に場を流して、あなたが続けて出します。 ' : ''}${need}</div>
+    <div class="hint">${ui.wildMode ? '<b class="wild-note">ワイルドを使うモード：</b>一緒に出すカードを選んで「出す」（ワイルドは一番強い数字の代わりにはなれません）。 ' : ''}${ui.kiriMode ? '<b class="wild-note">8切りを使うモード：</b>8を含む組を選んで「出す」。出した後に場を流して、あなたが続けて出します。 ' : ''}${need}</div>
     <div class="action-row">
       ${playButtons}
       ${kiriButtons}
@@ -311,14 +317,26 @@ function abilityHelp(a: Ability, v: PlayerView): string {
     case 'kiri':
       return '手札の8を1枚、1回だけ8切りにする。8を含む組（1枚出し・ペア・階段の一部でも）をふつうに出せるときに一緒に使うと、出した後に場を流してあなたが続けて出す。何もない場への切り出しでも使える。8がないと選べない。';
     case 'revolution':
-      return 'このラウンドの間、強さが逆転（★が低いほど強い）。使った後も続けて出せる。';
+      return `このラウンドの間、強さの向きが逆になる（${contestName(v.revolution)} → ${contestName(!v.revolution)}：${strongerWord(!v.revolution)}ほど強い）。使った後も続けて出せる。`;
     case 'wild':
-      return '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番上の数字（一番強いカード）の代わりにはなれない（階段の一番上には置けない・1枚だけでは出せない）。';
+      return bigStarStrong(false)
+        ? '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番強い数字（一番上の数字）の代わりにはなれない（階段の一番上には置けない・1枚だけでは出せない）。'
+        : '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番強い数字（一番小さい数字）の代わりにはなれない（階段の一番小さい数字には置けない・1枚だけでは出せない）。';
     case 'overFesta':
-      return v.revolution && v.options.festaRevolution === 'reverse'
-        ? '場の枚数の上限（3枚）を超えて何枚でも足す。革命中は逆向き：1枚出し・階段の場には一番下の数字の次に小さい数字から下へ連番、1枚出し・同じ数字の場には★が場の最大より低い同じ数字。強さ（★の最大）は変わらない。これで上がってもよい。'
-        : '場の枚数の上限（3枚）を超えて何枚でも足す。場を強くする向きだけ：1枚出し・階段の場には一番上の次の数字から上へ連番、1枚出し・同じ数字の場には★が場より高い同じ数字。強さは足したカードを含めた★の最大。これで上がってもよい。';
+      return overFestaHelp(v);
   }
+}
+
+/** オーバーフェスタの説明（今の足す向き。革命中の逆向き festaRevolution='reverse' を含む）。 */
+function overFestaHelp(v: PlayerView): string {
+  const reversed = v.revolution && v.options.festaRevolution === 'reverse';
+  // ★が小さくなる向きに足すか（engine の festaDown と同じ）
+  const down = bigStarStrong(false) === reversed;
+  const dir = down
+    ? '1枚出し・階段の場には一番小さい数字の次（1小さい数字）から下へ連番、1枚出し・同じ数字の場には★が場の強さより小さい同じ数字'
+    : '1枚出し・階段の場には一番大きい数字の次（1大きい数字）から上へ連番、1枚出し・同じ数字の場には★が場の強さより大きい同じ数字';
+  const strength = bigStarStrong(false) ? '強さは足したカードを含めた★の最大' : '強さは足したカードを含めた★の最小';
+  return `場の枚数の上限（3枚）を超えて何枚でも足す。${reversed ? '革命中は逆向き' : '場を強くする向きだけ'}：${dir}。${strength}${reversed ? '（革命中の逆向きでは変わらない）' : ''}。これで上がってもよい。`;
 }
 
 const ABILITY_ICON: Readonly<Record<Ability, string>> = { kiri: '✂8', revolution: '⟲', wild: '？', overFesta: '+∞' };
@@ -340,7 +358,7 @@ function overFestaChoices(v: PlayerView, of: OverFestaOptions): string {
   const same = of.same
     .map((_, i) => {
       const n = i + 1;
-      const star = Math.max(f.strength, ...of.same.slice(0, n).map(cardStar));
+      const star = comboStrength([f.strength, ...of.same.slice(0, n).map(cardStar)]);
       return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="same" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-same-${n}">同じ数字${n}枚（${low}）→ ${low}が${f.size + n}枚・★${star}</button>`;
     })
     .join('');
@@ -499,7 +517,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   <div class="table ${v.revolution ? 'revolution' : ''}">
     <header class="topbar">
       <div class="title">ラビットエイト <span class="muted">第${v.roundNo}ラウンド・${phaseLabel}</span></div>
-      ${v.revolution ? '<div class="rev-banner" data-testid="rev-banner">革命中！ ★が低いほど強い</div>' : ''}
+      <div class="contest-banner ${v.revolution ? 'rev-banner' : ''}" data-testid="${v.revolution ? 'rev-banner' : 'contest-banner'}">${contestName(v.revolution)} <small>${strongerWord(v.revolution)}ほど強い</small></div>
       <div class="speed">CPUの速さ：
         ${(['slow', 'normal', 'fast'] as const).map((s) => `<button class="mini ${ui.speed === s ? 'on' : ''}" data-act="speed" data-speed="${s}">${s === 'slow' ? 'ゆっくり' : s === 'normal' ? 'ふつう' : 'はやい'}</button>`).join('')}
         <button class="mini" data-act="skip" ${c.myTurn ? 'disabled' : ''} title="自分の番までCPUを一気に進める">⏩ スキップ</button>

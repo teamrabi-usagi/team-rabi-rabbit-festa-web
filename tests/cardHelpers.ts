@@ -1,11 +1,11 @@
 import type { CardId, RuleOptions } from '../src/shared/types.js';
 import { DEFAULT_RULES } from '../src/shared/types.js';
-import { DECK_SIZE, cardNumber } from '../src/shared/rules/cards.js';
+import { DECK_SIZE, cardNumber, deckLayout } from '../src/shared/rules/cards.js';
 import { createGame } from '../src/shared/game/engine.js';
 import type { FieldState, GameState } from '../src/shared/game/state.js';
 import { seededRng } from './rng.js';
 
-/** 数字 v のカードのうち k 番目（0始まり、★の高い順）のID。 */
+/** 数字 v のカードのうち k 番目（0始まり、★の大きい順）のID。small-strong では k=0 がその数字でふだん一番弱いカード。 */
 export function card(v: number, k = 0): CardId {
   let seen = 0;
   for (let id = DECK_SIZE - 1; id >= 0; id--) {
@@ -24,7 +24,8 @@ export function playState(
   hands: CardId[][],
   opts: { turn?: number; field?: Omit<FieldState, 'cards'> & { cards?: FieldState['cards'] }; rules?: Partial<RuleOptions>; revolution?: boolean } = {},
 ): GameState {
-  const rules: RuleOptions = { ...DEFAULT_RULES, ...opts.rules };
+  // カード構成は今のもの（setDeckLayout で選んだもの）を使う。rules.deckLayout で上書きできる
+  const rules: RuleOptions = { ...DEFAULT_RULES, deckLayout: deckLayout(), ...opts.rules };
   const state = createGame(
     hands.map((_, i) => ({ name: `P${i}`, isCpu: true })),
     rules,

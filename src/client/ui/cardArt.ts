@@ -1,12 +1,13 @@
 /**
  * カードの絵（インラインSVG文字列）。外部画像なし、すべてコードで描く。うさぎモチーフ。
  * - 通常カード：左上と右下（180度回転）に「数字＋★（中に点数）」。中央に数字ごとに色と表情の違ううさぎ。
+ *   一番強い数字（既定の small-strong では0）は金の枠と後光、王冠のうさぎ。
  *   上端の真ん中と下端の真ん中（180度回転）に、その数字のカードが何枚あるかを小さな●の数で示す。
  * - 特殊カード：金と紫の枠で通常カードと見分けやすく、4つの能力のアイコン入り。
  * - 裏面：うさぎの紋章と小さなうさぎの模様。
  */
 
-import { DECK_SIZE, MIN_NUMBER, cardNumber, cardStar, countOfNumber, eightCutCardId } from '../../shared/rules/cards.js';
+import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, bigStarStrong, cardNumber, cardStar, countOfNumber, eightCutCardId, smallStrong } from '../../shared/rules/cards.js';
 import type { CardId } from '../../shared/types.js';
 import { DEFAULT_RULES } from '../../shared/types.js';
 
@@ -29,9 +30,9 @@ interface Look {
   readonly prop?: 'crown' | 'bow' | 'carrot' | 'flower' | 'star' | 'note' | 'leaf';
 }
 
-/** 数字ごとの見た目（背景色・うさぎの毛色・表情・小物）。先頭が数字1。一番強い13は金色の王冠。 */
+/** 見た目（背景色・うさぎの毛色・表情・小物）。ふだん弱い数字から強い数字の順（最後が一番強い数字で金色の王冠）。lookOf を参照。 */
 const LOOKS: readonly Look[] = [
-  { bg: '#ece6df', ink: '#3e2723', fur: '#6d5446', inner: '#c49a85', eyes: 'happy', mouth: 'tongue', ears: 'wide' }, // 1
+  { bg: '#ece6df', ink: '#3e2723', fur: '#6d5446', inner: '#c49a85', eyes: 'happy', mouth: 'tongue', ears: 'wide' }, // 一番弱い（small-strong の12）
   { bg: '#e0f2f1', ink: '#37474f', fur: '#9e9e9e', inner: '#e0c3c3', eyes: 'wink', mouth: 'smile', ears: 'up', prop: 'flower' }, // 2
   { bg: '#e3e8ee', ink: '#455a64', fur: '#cfd8dc', inner: '#f8bbd0', eyes: 'sleepy', mouth: 'flat', ears: 'floppy' }, // 3
   { bg: '#f3e5d8', ink: '#795548', fur: '#d7b899', inner: '#f2c6a0', eyes: 'dot', mouth: 'w', ears: 'oneDown' }, // 4
@@ -43,7 +44,7 @@ const LOOKS: readonly Look[] = [
   { bg: '#fff9c4', ink: '#9e8600', fur: '#fffdf2', inner: '#ffcc80', eyes: 'dot', mouth: 'o', ears: 'up' }, // 10
   { bg: '#ffe4cc', ink: '#d2601a', fur: '#fff8f0', inner: '#ffab91', eyes: 'happy', mouth: 'w', ears: 'wide', prop: 'carrot' }, // 11
   { bg: '#ffe0e6', ink: '#c2185b', fur: '#ffffff', inner: '#ff8fab', eyes: 'heart', mouth: 'smile', ears: 'up', prop: 'star' }, // 12
-  { bg: '#fff3c4', ink: '#b8860b', fur: '#ffffff', inner: '#ffb3c1', eyes: 'sparkle', mouth: 'grin', ears: 'up', prop: 'crown' }, // 13
+  { bg: '#fff3c4', ink: '#b8860b', fur: '#ffffff', inner: '#ffb3c1', eyes: 'sparkle', mouth: 'grin', ears: 'up', prop: 'crown' }, // 一番強い（small-strong の0）
 ];
 
 let uid = 0;
@@ -207,8 +208,29 @@ function rabbit(look: Look): string {
   `;
 }
 
+/** 数字の見た目。small-strong は数字が小さいほど強いので、0 が王冠（LOOKS の最後）、12 が LOOKS の先頭。 */
 export function lookOf(num: number): Look {
-  return LOOKS[num - MIN_NUMBER] as Look;
+  return LOOKS[smallStrong() ? MAX_NUMBER - num : num - MIN_NUMBER] as Look;
+}
+
+/** ふだん一番強い数字か（small-strong は0、ほかは一番大きい数字）。 */
+function isChampion(num: number): boolean {
+  return num === (smallStrong() ? MIN_NUMBER : MAX_NUMBER);
+}
+
+/** 一番強い数字のカードの後光（うさぎの後ろの放射状の光）ときらきら。 */
+function championGlow(): string {
+  const clip = nextId('cg');
+  const rays = Array.from({ length: 12 }, (_, i) => {
+    const a0 = (i / 12) * Math.PI * 2;
+    const a1 = a0 + Math.PI / 12;
+    const p = (a: number): string => `${(50 + 90 * Math.cos(a)).toFixed(1)},${(72 + 90 * Math.sin(a)).toFixed(1)}`;
+    return `<polygon points="50,72 ${p(a0)} ${p(a1)}"/>`;
+  }).join('');
+  return `<defs><clipPath id="${clip}"><rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6"/></clipPath></defs>
+    <g class="champion-glow" clip-path="url(#${clip})" fill="#ffe082" opacity="0.75">${rays}</g>
+    <path d="${starPath(80, 62, 4.2, 1.7)}" fill="#fff" stroke="#f9a825" stroke-width="0.8"/>
+    <path d="${starPath(20, 98, 3.6, 1.5)}" fill="#fff" stroke="#f9a825" stroke-width="0.8"/>`;
 }
 
 /** 8切りつきの8のカード（設定 eightCutCard で変わる。既定はなし＝null。ゲーム開始時・カード一覧で setEightCutCard する）。 */
@@ -235,10 +257,13 @@ export function cardFaceSvg(id: CardId): string {
   const cut = id === eightCutId;
   const c = corner(num, star, look) + (cut ? eightCutBadge() : '');
   const pips = countPips(countOfNumber(num), look);
+  const champ = isChampion(num);
+  const frame = cut ? '#ef6c00' : champ ? '#c79100' : '#5d4037';
   return svg(
     `
-    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="#fffdf8" stroke="${cut ? '#ef6c00' : '#5d4037'}" stroke-width="${cut ? 3 : 2}"/>
-    <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="${look.bg}"/>
+    <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="${champ ? '#ffe9a8' : '#fffdf8'}" stroke="${frame}" stroke-width="${cut || champ ? 3 : 2}"/>
+    <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="${look.bg}" ${champ ? 'stroke="#ffca28" stroke-width="1.5"' : ''}/>
+    ${champ ? championGlow() : ''}
     <circle cx="50" cy="72" r="33" fill="#ffffff" opacity="0.55"/>
     ${rabbit(look)}
     <g>${c}${pips}</g>
@@ -250,8 +275,8 @@ export function cardFaceSvg(id: CardId): string {
 
 /** ワイルドの代わりに場に置いた特殊カード（as は代わりの数字）。 */
 export function wildFaceSvg(as: number | null): string {
-  const label = as === null ? '★0' : String(as);
-  const badge = `<rect x="56" y="5" width="39" height="25" rx="8" fill="#fff8e1" stroke="#ff8f00" stroke-width="2"/><text x="75.5" y="23.5" text-anchor="middle" font-size="${as === null ? 13 : 19}" font-weight="900" fill="#6a1b9a" font-family="Arial,sans-serif">${label}</text>`;
+  const label = as === null ? '最弱' : String(as);
+  const badge = `<rect x="56" y="5" width="39" height="25" rx="8" fill="#fff8e1" stroke="#ff8f00" stroke-width="2"/><text x="75.5" y="23.5" text-anchor="middle" font-size="${as === null ? 13 : 19}" font-weight="900" fill="#6a1b9a" font-family="'Hiragino Sans','Yu Gothic',Arial,sans-serif">${label}</text>`;
   return specialCardSvg(as === null ? 'ワイルド1枚出し' : `ワイルド（${as}の代わり）`, badge);
 }
 
@@ -340,69 +365,73 @@ export function cardBackSvg(): string {
   );
 }
 
-/** 強さの向きカードの向き。表＝ふだん（1＜…＜13）、裏＝革命中（13＜…＜1）。 */
+/** 強さの向きカードの向き。表＝ふだん（小さいうさぎコンテスト）、裏＝革命中（大きいうさぎコンテスト）。 */
 export type DirectionSide = 'front' | 'back';
 
 export function directionSide(revolution: boolean): DirectionSide {
   return revolution ? 'back' : 'front';
 }
 
-/** 強さの向きカードの小さなうさぎの顔（s は大きさ）。 */
+/** 強さの向きカードのうさぎ（s は大きさ。crown なら王冠をかぶる）。 */
 function directionRabbit(x: number, y: number, s: number, fur: string, ink: string, crown: boolean): string {
-  return `<g transform="translate(${x} ${y}) scale(${s})">
+  return `<g class="dir-rabbit${crown ? ' crowned' : ''}" transform="translate(${x} ${y}) scale(${s})">
     <ellipse cx="-5" cy="-15" rx="3.6" ry="9.5" fill="${fur}" stroke="${ink}" stroke-width="1.4" transform="rotate(-10 -5 -7)"/>
     <ellipse cx="5" cy="-15" rx="3.6" ry="9.5" fill="${fur}" stroke="${ink}" stroke-width="1.4" transform="rotate(10 5 -7)"/>
     <ellipse cx="0" cy="0" rx="11" ry="9.5" fill="${fur}" stroke="${ink}" stroke-width="1.4"/>
+    <ellipse cx="-6.5" cy="3" rx="2.2" ry="1.4" fill="#ff8fab" opacity="0.6"/><ellipse cx="6.5" cy="3" rx="2.2" ry="1.4" fill="#ff8fab" opacity="0.6"/>
     <circle cx="-4" cy="-1" r="1.6" fill="#3b2a2a"/><circle cx="4" cy="-1" r="1.6" fill="#3b2a2a"/>
     <path d="M-1.5 2.5h3l-1.5 1.8z" fill="#f06292"/>
-    ${crown ? '<path d="M-8 -13l2 -7l3 4l3 -6l3 6l3 -4l2 7z" fill="#ffca28" stroke="#b8860b" stroke-width="0.9" stroke-linejoin="round"/>' : ''}
+    ${crown ? '<path class="dir-crown" d="M-8 -13l2 -7l3 4l3 -6l3 6l3 -4l2 7z" fill="#ffca28" stroke="#b8860b" stroke-width="0.9" stroke-linejoin="round"/><circle cx="0" cy="-16" r="1" fill="#e53935"/>' : ''}
   </g>`;
 }
 
 /**
- * 強さの向きカード（1枚・裏表）。今どちらの向きに強いかを★（点数）で示す。右側がいつも強い側。
- * - 表（ふだん）：左に★1、右に★79（★が大きいほど強い）。落ち着いた青。
- * - 裏（革命中）：左に★79、右に★1（★が小さいほど強い）。革命らしい赤。
- * ★は通常カードと同じ星のマーク（中に数字）。左上と右下（180度回転）に同じ「弱＜強」の小さな表示。
+ * 強さの向きカード（1枚・裏表）。今どちらの向きに強いかを★（点数）とうさぎで示す。右側がいつも強い側で、矢印（＞）は強い側を指す。
+ * - 表（ふだん）：「小さいうさぎコンテスト！」。左に★78・右に★0（★が小さいほど強い）。小さいうさぎが王冠をかぶる。明るいミントの緑。
+ * - 裏（革命中）：「大きいうさぎコンテスト！」。左に★0・右に★78（★が大きいほど強い）。大きいうさぎが王冠をかぶる。夕焼けの赤紫。
+ * （ほかのカード構成では、ふだんが「大きいうさぎコンテスト！」の向きになる。）
  */
 export function directionCardSvg(side: DirectionSide): string {
-  const back = side === 'back';
-  const [weak, strong] = back ? [DECK_SIZE, 1] : [1, DECK_SIZE];
+  const revolution = side === 'back';
+  const big = bigStarStrong(revolution);
+  const lo = cardStar(0);
+  const hi = cardStar(DECK_SIZE - 1);
+  const [weak, strong] = big ? [lo, hi] : [hi, lo];
   const g = nextId('dir');
-  const c = back
-    ? { from: '#e53935', to: '#7f0000', frame: '#ffca28', ink: '#fff8e1', sub: '#ffe082', chev: '#ffd54f', fur: '#fff3e0', plate: 'rgba(0,0,0,0.22)', star: '#7f0000' }
-    : { from: '#e3f2fd', to: '#b3cde6', frame: '#1e4e79', ink: '#16324f', sub: '#2f5f8a', chev: '#1e88e5', fur: '#ffffff', plate: 'rgba(255,255,255,0.6)', star: '#16324f' };
+  const c = revolution
+    ? { from: '#ff7043', mid: '#d81b60', to: '#4a148c', frame: '#ffca28', ink: '#fff8e1', sub: '#ffe082', chev: '#ffd54f', fur: '#fff3e0', plate: 'rgba(0,0,0,0.24)', star: '#4a148c' }
+    : { from: '#f1fff8', mid: '#c8f2df', to: '#8fd9bd', frame: '#00695c', ink: '#004d40', sub: '#00796b', chev: '#00897b', fur: '#ffffff', plate: 'rgba(255,255,255,0.7)', star: '#004d40' };
   const jp = `font-family="'Hiragino Sans','Yu Gothic',sans-serif"`;
-  const chevron = (x: number): string => `<path d="M${x + 5} 45l-6 7l6 7" fill="none" stroke="${c.chev}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const chevron = (x: number): string => `<path d="M${x} 44l6 7l-6 7" fill="none" stroke="${c.chev}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
   /** 通常カードの左上と同じ「★（中に数字）」。R は星の大きさ（通常カードは13）。 */
   const star = (x: number, y: number, R: number, n: number): string =>
     `<path d="${starPath(x, y, R, R * 0.485)}" fill="#ffd54f" stroke="${c.star}" stroke-width="${((1.2 * R) / 13).toFixed(2)}" stroke-linejoin="round"/>` +
     `<text class="dir-star" x="${x}" y="${(y + (3.6 * R) / 13).toFixed(2)}" text-anchor="middle" font-size="${(((n >= 10 ? 10 : 11) * R) / 13).toFixed(2)}" font-weight="900" fill="#4e342e" font-family="Arial,sans-serif">${n}</text>`;
-  const corner = `${star(14, 15.5, 8.5, weak)}<text x="26.5" y="18.5" text-anchor="middle" font-size="8" font-weight="900" fill="${c.ink}" ${jp}>＜</text>${star(39, 15.5, 8.5, strong)}`;
+  // 弱い側（左）と強い側（右）のうさぎ。★の大きい側に大きいうさぎ、強い側だけが王冠をかぶる。
+  const weakRabbit = big ? directionRabbit(20, 101, 0.62, c.fur, c.frame, false) : directionRabbit(21, 97, 1.05, c.fur, c.frame, false);
+  const strongRabbit = big ? directionRabbit(78, 97, 1.12, c.fur, c.frame, true) : directionRabbit(79, 101, 0.66, c.fur, c.frame, true);
   return svg(
     `
     <defs>
       <linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="${c.from}"/>
+        <stop offset="0.5" stop-color="${c.mid}"/>
         <stop offset="1" stop-color="${c.to}"/>
       </linearGradient>
     </defs>
     <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="9" fill="url(#${g})" stroke="${c.frame}" stroke-width="3"/>
     <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="6" fill="none" stroke="${c.frame}" stroke-width="1" stroke-dasharray="3 2" opacity="0.7"/>
-    <text x="50" y="31" text-anchor="middle" font-size="9" font-weight="900" fill="${c.sub}" ${jp}>強さの向き</text>
-    <rect x="7" y="37" width="86" height="30" rx="8" fill="${c.plate}"/>
-    ${star(21, 52, 14.5, weak)}
-    ${chevron(38)}${chevron(48)}${chevron(58)}
-    ${star(79, 52, 14.5, strong)}
-    ${directionRabbit(19, 90, 0.62, c.fur, c.frame, false)}
-    <path d="M32 88h28" stroke="${c.chev}" stroke-width="2" stroke-dasharray="3 3" stroke-linecap="round"/>
-    <path d="M60 83l6 5l-6 5z" fill="${c.chev}"/>
-    ${directionRabbit(80, 91, 0.9, c.fur, c.frame, true)}
-    <text x="19" y="107" text-anchor="middle" font-size="6.5" font-weight="700" fill="${c.sub}" ${jp}>弱い</text>
-    <text x="80" y="107" text-anchor="middle" font-size="6.5" font-weight="700" fill="${c.sub}" ${jp}>強い</text>
-    <text x="50" y="119" text-anchor="middle" font-size="${back ? 10 : 9}" font-weight="900" fill="${c.ink}" ${jp}>${back ? '革命中！' : 'ふだん'}</text>
-    <g>${corner}</g>
-    <g transform="rotate(180 ${W / 2} ${H / 2})">${corner}</g>
+    <text class="dir-title" x="50" y="20" text-anchor="middle" font-size="12" font-weight="900" fill="${c.ink}" ${jp}>${big ? '大きい' : '小さい'}うさぎ</text>
+    <text x="50" y="33" text-anchor="middle" font-size="10.5" font-weight="900" fill="${c.ink}" ${jp}>コンテスト！</text>
+    <rect x="7" y="38" width="86" height="27" rx="8" fill="${c.plate}"/>
+    ${star(20, 51, 12, weak)}
+    ${chevron(37)}${chevron(46)}${chevron(55)}
+    ${star(79, 51, 13.5, strong)}
+    ${weakRabbit}
+    ${strongRabbit}
+    <text x="20" y="118" text-anchor="middle" font-size="6.5" font-weight="700" fill="${c.sub}" ${jp}>よわい</text>
+    <text x="79" y="118" text-anchor="middle" font-size="7.5" font-weight="900" fill="${c.ink}" ${jp}>つよい！</text>
+    <text x="50" y="130" text-anchor="middle" font-size="7" font-weight="900" fill="${c.sub}" ${jp}>★が${big ? '大きい' : '小さい'}ほど強い</text>
   `,
     `card-direction direction-${side}`,
   );
@@ -474,8 +503,8 @@ export function summaryCardSvg(side: SummarySide): string {
     return svg(
       `${frame}
       ${summaryRow(20, 22, iconKiri(12.5, 26), '8切り', ['手札の8を含む組と一緒に使う。', '出したら場を流して自分から出す。'])}
-      ${summaryRow(44, 22, iconRevolution(12.5, 50), '革命', ['強さが逆になる（数字が小さいほど', '強い）。続けて出してもよい。'])}
-      ${summaryRow(68, 28, iconWild(12.5, 74), 'ワイルド', ['どのカードの代わりにもなる。', '組の一番大きい数字の代わりは', '不可。1枚だけでは出せない。'])}
+      ${summaryRow(44, 22, iconRevolution(12.5, 50), '革命', ['小さい⇔大きいうさぎコンテストを', '入れかえる。続けて出してもよい。'])}
+      ${summaryRow(68, 28, iconWild(12.5, 74), 'ワイルド', ['どのカードの代わりにもなる。', '組の一番強い数字の代わりは', '不可。1枚だけでは出せない。'])}
       ${summaryRow(98, 22, iconOverFesta(12.5, 104), 'オーバーフェスタ', ['場を強くする向きに、連番か', '同じ数字を何枚でも足せる。'])}
       ${summaryLines(50, 127, ['1人1回、使うときに1つ選ぶ。', 'どれで上がってもよい。'], 5, 5.8, '#fff8e1').replace(/<text /g, '<text text-anchor="middle" ')}
     `,

@@ -6,7 +6,7 @@
 /** 0以上1未満を返す乱数源。テストではシード固定のものに差し替える。 */
 export type Rng = () => number;
 
-/** 通常カードのID（0〜78）。ID昇順＝数字昇順＝★降順。 */
+/** 通常カードのID（0〜78）。ID昇順＝数字昇順＝★昇順。 */
 export type CardId = number;
 
 export type Ability = 'kiri' | 'revolution' | 'wild' | 'overFesta';
@@ -22,13 +22,16 @@ export const ABILITY_LABELS: Readonly<Record<Ability, string>> = {
 
 /** 'forced'＝必ず1枚引く（山札か捨て札の山の一番上を選ぶ）／'optional'＝引かなくてもよい／'none'＝引かない／'swap'＝引いて1枚捨てる。 */
 export type PassDrawRule = 'forced' | 'optional' | 'none' | 'swap';
-/** 8切りつきの8：8の中で★が一番低いカード（'weakest'）か一番高いカード（'strongest'）に8切りの能力を付ける。'off'（既定）は付けない。 */
+/** 8切りつきの8：8の中でふだん一番弱いカード（'weakest'）か一番強いカード（'strongest'）に8切りの能力を付ける。'off'（既定）は付けない。 */
 export type EightCutRule = 'weakest' | 'strongest' | 'off';
 
-/** カード構成。'rare-strong'＝数字1〜13、強いカードほど少ない（既定）／'count-equals-number'＝数字0〜12、枚数は数字と同じ（シミュレーション用）。 */
-export type DeckLayout = 'rare-strong' | 'count-equals-number';
+/**
+ * カード構成。'small-strong'＝数字0〜12、枚数は数字と同じ、ふだん★が小さいほど強い（0が最強。既定）／
+ * 'count-equals-number'＝同じカードで、ふだん★が大きいほど強い／'rare-strong'＝数字1〜13、強いカードほど少ない（旧既定）。
+ */
+export type DeckLayout = 'small-strong' | 'rare-strong' | 'count-equals-number';
 
-/** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝逆（階段は数字の小さい側、同じ数字は★の低いカード）／'normal'＝ふだんと同じ。 */
+/** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝ふだんと逆（革命中に強くなる向きに足す）／'normal'＝ふだんと同じ向き。 */
 export type FestaRevolutionRule = 'reverse' | 'normal';
 
 /**
@@ -64,7 +67,7 @@ export interface RuleOptions {
   readonly startingLives: number;
   /** 配る手札の枚数。 */
   readonly handSize: number;
-  /** カード構成（シミュレーション用。画面・URLからは指定しない。省略は 'rare-strong'）。 */
+  /** カード構成（シミュレーション用。画面・URLからは指定しない。省略は 'small-strong'）。 */
   readonly deckLayout?: DeckLayout;
   /** 場を上回って出した人が、直前に場にあった組を手札に加えるかどうかを選べる。 */
   readonly takeField: boolean;

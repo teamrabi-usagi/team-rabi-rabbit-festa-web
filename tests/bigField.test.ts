@@ -1,3 +1,4 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { applyAction, playOptions } from '../src/shared/game/engine.js';
 import { cardStar } from '../src/shared/rules/cards.js';

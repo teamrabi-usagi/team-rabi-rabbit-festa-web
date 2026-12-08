@@ -13,7 +13,7 @@ const many = (v: number, n: number): CardId[] => Array.from({ length: n }, (_, k
 
 describe('カード構成 count-equals-number（数字0〜12・枚数は数字と同じ）', () => {
   beforeEach(() => setDeckLayout('count-equals-number'));
-  afterAll(() => setDeckLayout('rare-strong'));
+  afterAll(() => setDeckLayout('small-strong'));
 
   it('79枚で、0と1が1枚、v が v 枚。★は0〜78で数字の昇順（2は★2・★3、12は★67〜★78）', () => {
     expect(DECK_SIZE).toBe(79);
@@ -32,13 +32,16 @@ describe('カード構成 count-equals-number（数字0〜12・枚数は数字�
     expect(Math.max(...stars(12))).toBe(78);
   });
 
-  it('createGame が deckLayout で切り替え、省略すると rare-strong に戻す', () => {
+  it('createGame が deckLayout で切り替え、省略すると既定の small-strong に戻す', () => {
     setDeckLayout('rare-strong');
     createGame([{ name: 'a', isCpu: true }, { name: 'b', isCpu: true }, { name: 'c', isCpu: true }], { ...DEFAULT_RULES, ...B }, seededRng(1));
     expect(deckLayout()).toBe('count-equals-number');
-    createGame([{ name: 'a', isCpu: true }, { name: 'b', isCpu: true }, { name: 'c', isCpu: true }], DEFAULT_RULES, seededRng(1));
+    createGame([{ name: 'a', isCpu: true }, { name: 'b', isCpu: true }, { name: 'c', isCpu: true }], { ...DEFAULT_RULES, deckLayout: 'rare-strong' }, seededRng(1));
     expect(deckLayout()).toBe('rare-strong');
     expect([MIN_NUMBER, MAX_NUMBER, DECK_SIZE]).toEqual([1, 13, 79]);
+    createGame([{ name: 'a', isCpu: true }, { name: 'b', isCpu: true }, { name: 'c', isCpu: true }], DEFAULT_RULES, seededRng(1));
+    expect(deckLayout()).toBe('small-strong');
+    expect([MIN_NUMBER, MAX_NUMBER, DECK_SIZE]).toEqual([0, 12, 79]);
   });
 
   it('組：0-1-2 の階段が出せる。12 が一番強く、革命中は 0 が一番強い。ワイルドは一番上の数字（12）の代わりにはなれない', () => {

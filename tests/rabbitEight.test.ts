@@ -1,9 +1,10 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
 import { applyAction, createGame, rabbitEightMatch } from '../src/shared/game/engine.js';
 import { cpuRabbitEightDeclarer, decideCpuAction } from '../src/shared/game/cpu.js';
 import type { GameState } from '../src/shared/game/state.js';
 import { toPlayerView } from '../src/shared/game/view.js';
-import { DEFAULT_RULES, normalizeRules } from '../src/shared/types.js';
+import { normalizeRules } from '../src/shared/types.js';
 import type { CardId } from '../src/shared/types.js';
 import { card, playState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
@@ -23,10 +24,10 @@ const run = (low: number, n: number, skip: number | null = null): CardId[] =>
 
 describe('ラビット8', () => {
   it('既定の設定値：8枚・連番なし・ワイルドを数える・ワイルドは連番の一番上にもなれる', () => {
-    expect(DEFAULT_RULES.rabbitEightCount).toBe(8);
-    expect(DEFAULT_RULES.rabbitEightStraight).toBe(false);
-    expect(DEFAULT_RULES.rabbitEightWild).toBe(true);
-    expect(DEFAULT_RULES.rabbitEightWildTop).toBe(true);
+    expect(RS_RULES.rabbitEightCount).toBe(8);
+    expect(RS_RULES.rabbitEightStraight).toBe(false);
+    expect(RS_RULES.rabbitEightWild).toBe(true);
+    expect(RS_RULES.rabbitEightWildTop).toBe(true);
     expect(normalizeRules({ rabbitEightCount: 6, rabbitEightStraight: true, rabbitEightWild: false }).rabbitEightCount).toBe(6);
     expect(normalizeRules({ rabbitEightCount: 99 }).rabbitEightCount).toBe(8);
   });
@@ -146,7 +147,7 @@ describe('ラビット8', () => {
   });
 
   it('手札構築フェーズ中でも宣言できる。上がった人は構築を飛ばし、大富豪フェーズでも手番が来ない', () => {
-    const s = createGame([{ name: 'A', isCpu: true }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], DEFAULT_RULES, seededRng(3));
+    const s = createGame([{ name: 'A', isCpu: true }, { name: 'B', isCpu: true }, { name: 'C', isCpu: true }], RS_RULES, seededRng(3));
     expect(s.phase).toBe('build');
     const first = s.turn;
     const other = (first + 1) % 3;

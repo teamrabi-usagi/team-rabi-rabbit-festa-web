@@ -2,13 +2,13 @@
  * 組の判定と強さ比較。
  * - 1枚出し / 階段（数字が連続した2〜3枚）/ 同じ数字（2枚か3枚）。
  * - オーバーフェスタで4枚以上になった場に合わせて出すときだけ、4枚以上の階段・同じ数字も出せる（maxSize で指定）。
- * - 強さは出したカードの中で一番高い★。ワイルドを含む組はワイルド以外の★の最大値。
- * - ワイルドは組の「一番上の数字」の代わりにはなれない（階段の一番上には置けない・ワイルド1枚だけでは出せない）。
- * - 同じ型・同じ枚数で、★の最大値が場より高い（革命中は低い）ものだけ出せる。
+ * - 強さは出したカードの中でふだん一番強いカードの★（small-strong では★の最小、ほかの構成では★の最大）。ワイルドの★は数えない。
+ * - ワイルドは組の「一番強い数字」の代わりにはなれない（small-strong では階段の一番小さい数字、ほかは一番上の数字。ワイルド1枚だけでは出せない）。
+ * - 同じ型・同じ枚数で、今の強さの向き（小さいうさぎコンテスト＝★が小さいほど強い／大きいうさぎコンテスト＝★が大きいほど強い）で場より強いものだけ出せる。
  */
 
 import type { CardId } from '../types.js';
-import { MAX_NUMBER, MIN_NUMBER, cardNumber, cardStar } from './cards.js';
+import { DECK_SIZE, MAX_NUMBER, MIN_NUMBER, bigStarStrong, cardNumber, cardStar, comboStrength, smallStrong } from './cards.js';
 
 export type ComboKind = 'single' | 'stairs' | 'same';
 
@@ -16,7 +16,7 @@ export interface Combo {
   readonly kind: ComboKind;
   /** 組の枚数（ワイルドを含む）。 */
   readonly size: number;
-  /** 強さ（★の最大値。ワイルド1枚出しは0）。 */
+  /** 強さ（ふだん一番強いカードの★。comboStrength を参照）。 */
   readonly strength: number;
   /** 組の一番小さい数字（ワイルド1枚出しは null）。 */
   readonly low: number | null;
@@ -38,10 +38,12 @@ export interface ComboShape {
 export const MAX_LEAD_SIZE = 3;
 
 /**
- * ワイルド1枚出し（★0）。ルール上は出せない（ワイルドは一番上の数字の代わりになれない）。
- * specialInHand=true で詰まないようにするときだけエンジンが使う。
+ * ワイルド1枚出し（ふだんはどの1枚よりも弱い。small-strong では★79、ほかは★0として比べる）。
+ * ルール上は出せない（ワイルドは一番強い数字の代わりになれない）。specialInHand=true で詰まないようにするときだけエンジンが使う。
  */
-export const WILD_SINGLE: Combo = { kind: 'single', size: 1, strength: 0, low: null, top: null, wildAs: null, wild: true };
+export function wildSingle(): Combo {
+  return { kind: 'single', size: 1, strength: smallStrong() ? DECK_SIZE : 0, low: null, top: null, wildAs: null, wild: true };
+}
 
 export const KIND_LABELS: Readonly<Record<ComboKind, string>> = {
   single: '1枚出し',
@@ -63,11 +65,11 @@ export function interpretCombo(cards: readonly CardId[], wild: boolean, maxSize:
     return [];
   }
   if (cards.length === 0) {
-    // ワイルド1枚だけは、ワイルド自体が一番上の数字になるので出せない
+    // ワイルド1枚だけは、ワイルド自体が一番強い数字になるので出せない
     return [];
   }
   const nums = cards.map(cardNumber);
-  const strength = Math.max(...cards.map(cardStar));
+  const strength = comboStrength(cards.map(cardStar));
   if (total === 1) {
     const v = nums[0] as number;
     return [{ kind: 'single', size: 1, strength, low: v, top: v, wildAs: null, wild: false }];
@@ -101,8 +103,8 @@ export function interpretCombo(cards: readonly CardId[], wild: boolean, maxSize:
             missing = v;
           }
         }
-        // ワイルドは一番上の数字の代わりにはなれない
-        if (missing !== null && missing !== top) {
+        // ワイルドは一番強い数字（small-strong は一番小さい数字、ほかは一番上の数字）の代わりにはなれない
+        if (missing !== null && missing !== (smallStrong() ? low : top)) {
           out.push({ kind: 'stairs', size: total, strength, low, top, wildAs: missing, wild: true });
         }
       }
@@ -116,13 +118,13 @@ export function beats(combo: ComboShape, field: ComboShape, revolution: boolean)
   if (combo.kind !== field.kind || combo.size !== field.size) {
     return false;
   }
-  return revolution ? combo.strength < field.strength : combo.strength > field.strength;
+  return bigStarStrong(revolution) ? combo.strength > field.strength : combo.strength < field.strength;
 }
 
 /** 表示用の名前（例：「5-6-7の階段」「8のペア」）。 */
 export function describeCombo(c: Combo): string {
   if (c.low === null) {
-    return 'ワイルド1枚出し（★0）';
+    return 'ワイルド1枚出し（一番弱い1枚）';
   }
   if (c.kind === 'single') {
     return `${c.low}の1枚出し`;

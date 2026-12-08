@@ -1,5 +1,6 @@
+import { RS_RULES } from './legacyRules.js';
 import { describe, expect, it } from 'vitest';
-import { MAX_LEAD_SIZE, WILD_SINGLE, beats, describeCombo, interpretCombo } from '../src/shared/rules/combos.js';
+import { MAX_LEAD_SIZE, wildSingle, beats, describeCombo, interpretCombo } from '../src/shared/rules/combos.js';
 import { cardStar } from '../src/shared/rules/cards.js';
 import { card } from './cardHelpers.js';
 
@@ -33,7 +34,7 @@ describe('組の判定', () => {
 describe('ワイルド', () => {
   it('ワイルド1枚だけは出せない（ワイルド自体が一番上の数字になるため）', () => {
     expect(interpretCombo([], true)).toEqual([]);
-    expect(describeCombo(WILD_SINGLE)).toContain('★0');
+    expect(describeCombo(wildSingle())).toContain('一番弱い');
   });
 
   it('5+ワイルドは 5のペア／4-5の階段 になれるが、5-6の階段（ワイルドが一番上＝一番強いカード）にはなれない。強さは5の★', () => {
