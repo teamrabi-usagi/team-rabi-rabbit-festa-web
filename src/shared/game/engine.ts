@@ -815,8 +815,10 @@ export interface RabbitEightMatch {
 
 /**
  * ラビット8を宣言できるなら、その成り立ち方を返す（できなければ null）。
- * 手札の通常カードに、同じ数字が rabbitEightCount 枚以上ある（rabbitEightStraight=true なら、rabbitEightCount 枚の連番でもよい）。
- * rabbitEightWild=true なら、手元の未使用の特殊カード（ワイルドを選べる設定のとき）を1枚分に数えてよい。
+ * 手札の通常カードに、同じ数字が rabbitEightCount 枚以上ある。
+ * rabbitEightStraight=true なら、手札がちょうど rabbitEightCount 枚で、その全部が数字の連番（1ずつ続く）のときもよい。
+ * rabbitEightWild=true なら、同じ数字のほうで手元の未使用の特殊カード（ワイルドを選べる設定のとき）を1枚分に数えてよい。
+ * 連番のほうでワイルドを数えるのは rabbitEightStraightWild=true のときだけ（通常カードが1枚少ない手札＋ワイルドで連番）。
  * ワイルドを使わずに成り立つなら、そちらを選ぶ。手番やフェーズ（手札構築・大富豪）、革命・場の状況には関係ない。
  */
 export function rabbitEightMatch(state: GameState, playerIndex: number): RabbitEightMatch | null {
@@ -824,21 +826,30 @@ export function rabbitEightMatch(state: GameState, playerIndex: number): RabbitE
   if ((state.phase !== 'build' && state.phase !== 'play') || p === undefined || p.out) {
     return null;
   }
-  const { rabbitEightCount: need, rabbitEightStraight: straightOk, rabbitEightWild, rabbitEightWildTop } = state.options;
+  const { rabbitEightCount: need, rabbitEightStraight: straightOk, rabbitEightWild, rabbitEightStraightWild, rabbitEightWildTop } = state.options;
   const count = new Map<number, number>();
   for (const id of p.hand) {
     count.set(cardNumber(id), (count.get(cardNumber(id)) ?? 0) + 1);
   }
-  const wildOk = rabbitEightWild && canUseAbility(state, p, 'wild');
-  for (const useWild of wildOk ? [false, true] : [false]) {
-    const extra = useWild ? 1 : 0;
+  const canWild = canUseAbility(state, p, 'wild');
+  // 連番は手札の全部で作るので、通常カードの数字が全部ちがうときだけ
+  const distinct = count.size === p.hand.length;
+  for (const useWild of [false, true]) {
     // 同じ数字（数字が大きい方を優先）
-    for (let v = MAX_NUMBER; v >= MIN_NUMBER; v--) {
-      if ((count.get(v) ?? 0) + extra >= need && (count.get(v) ?? 0) >= 1) {
-        return { kind: 'same', low: v, top: v, wild: useWild && (count.get(v) ?? 0) < need, wildAs: useWild && (count.get(v) ?? 0) < need ? v : null };
+    if (!useWild || (rabbitEightWild && canWild)) {
+      const extra = useWild ? 1 : 0;
+      for (let v = MAX_NUMBER; v >= MIN_NUMBER; v--) {
+        if ((count.get(v) ?? 0) + extra >= need && (count.get(v) ?? 0) >= 1) {
+          return { kind: 'same', low: v, top: v, wild: useWild && (count.get(v) ?? 0) < need, wildAs: useWild && (count.get(v) ?? 0) < need ? v : null };
+        }
       }
     }
-    if (!straightOk) {
+    if (!straightOk || !distinct) {
+      continue;
+    }
+    // 連番は手札ちょうど need 枚（ワイルドを数えるなら、通常カード need-1 枚＋ワイルド）
+    const sizeOk = useWild ? rabbitEightStraightWild && canWild && p.hand.length + 1 === need : handCount(state, p) === need;
+    if (!sizeOk) {
       continue;
     }
     // 連番（一番大きい数字の次は一番小さい数字に戻らない。一番上が大きい方を優先）
@@ -865,7 +876,7 @@ function doRabbitEight(state: GameState, p: PlayerState, rng: Rng): EngineResult
   const m = rabbitEightMatch(state, p.index);
   if (m === null) {
     const need = state.options.rabbitEightCount;
-    return fail('cannot_rabbit_eight', `ラビット8は、手札に同じ数字が${need}枚以上${state.options.rabbitEightStraight ? `か${need}枚の連番` : ''}あるときだけ宣言できます`);
+    return fail('cannot_rabbit_eight', `ラビット8は、手札に同じ数字が${need}枚以上あるとき${state.options.rabbitEightStraight ? `か、手札ちょうど${need}枚が連番のとき` : ''}だけ宣言できます`);
   }
   const wasTurn = state.turn === p.index;
   const cards = [...p.hand].sort((a, b) => a - b);

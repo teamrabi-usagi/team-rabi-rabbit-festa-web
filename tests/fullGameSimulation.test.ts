@@ -51,13 +51,13 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
       per.push(`${n}人 ${(c.actions / c.rounds).toFixed(1)}`);
     }, 120_000);
   }
-  it('山札が尽きた後の引かないパス・takeField の両方の選択が実際に起きる。optional と1ラウンドの行動数を比べる', async () => {
+  it('山札が尽きた後の引かないパスが実際に起きる。捨て札拾いの選択は既定では起きない。optional と1ラウンドの行動数を比べる', async () => {
     expect(t.deck).toBeGreaterThan(0);
     // 山札が尽きて、捨て札の山が残っているのに引かずにパスする場面が実際にある
     expect(t.noneDiscardLeft).toBeGreaterThan(0);
-    // CPUは場にあったカードを加えることも、加えないこともある（takeField）
-    expect(t.takeYes).toBeGreaterThan(0);
-    expect(t.takeNo).toBeGreaterThan(0);
+    // 捨て札拾い（takeField）は既定でなし。場にあったカードを加えるかの選択は起きない
+    expect(t.takeYes).toBe(0);
+    expect(t.takeNo).toBe(0);
     // 8切りつきの8は既定でなし
     expect(t.eightCut).toBe(0);
     const o = { rounds: 0, actions: 0 };
@@ -70,8 +70,27 @@ describe('パスで引けるのは山札からだけ（既定 passDraw=forced）
       }
     }
     console.log(
-      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}（場のカードを加えるかの選択を含む。加えた${t.takeYes}回・加えなかった${t.takeNo}回・8切りつきの8で流した${t.eightCut}回）／forced ${(t.actions / t.rounds).toFixed(1)}（300ゲーム）・optional ${(o.actions / o.rounds).toFixed(1)}（102ゲーム）`,
+      `パスで山札から${t.deck}回・引かない${t.none}回（うち山札0枚で捨て札の山が残っていた${t.noneDiscardLeft}回）／1ラウンドの行動数 ${per.join('・')}（8切りつきの8で流した${t.eightCut}回）／forced ${(t.actions / t.rounds).toFixed(1)}（300ゲーム）・optional ${(o.actions / o.rounds).toFixed(1)}（102ゲーム）`,
     );
+  }, 120_000);
+});
+
+describe('捨て札拾い（takeField=true にしたとき）', () => {
+  it('3〜5人で最後まで止まらずに終わり、CPUは場にあったカードを加えることも、加えないこともある', async () => {
+    let yes = 0;
+    let no = 0;
+    for (const n of [3, 4, 5]) {
+      for (let seed = 1; seed <= 20; seed++) {
+        await yieldToEventLoop();
+        const { state, stats } = runCpuGame(n, seed * 7919 + n, { ...DEFAULT_RULES, takeField: true });
+        expect(state.phase).toBe('gameOver');
+        yes += stats.takeYes;
+        no += stats.takeNo;
+      }
+    }
+    expect(yes).toBeGreaterThan(0);
+    expect(no).toBeGreaterThan(0);
+    console.log(`捨て札拾いあり：加えた${yes}回・加えなかった${no}回（60ゲーム）`);
   }, 120_000);
 });
 
@@ -119,7 +138,7 @@ describe('CPUが同じ数字の場へのフェスタを使う', () => {
 
 describe('ラビット8（CPUはそろったらすぐ宣言する）', () => {
   it('必要な枚数を少なくすると、手番以外・手札構築中の宣言も含めて最後まで止まらずに終わる', async () => {
-    for (const rules of [{ rabbitEightCount: 4 }, { rabbitEightCount: 4, rabbitEightStraight: true }, { rabbitEightCount: 5, rabbitEightWild: false }]) {
+    for (const rules of [{ rabbitEightCount: 4, rabbitEightStraight: false }, { rabbitEightCount: 4 }, { rabbitEightCount: 5, rabbitEightWild: false }]) {
       let declared = 0;
       for (const n of [3, 4, 5]) {
         for (let seed = 1; seed <= 20; seed++) {
@@ -134,15 +153,23 @@ describe('ラビット8（CPUはそろったらすぐ宣言する）', () => {
     }
   }, 120_000);
 
-  it('既定（8枚）でのラビット8の回数（3〜5人・各100ゲーム）', async () => {
+  it('既定（同じ数字8枚以上か、手札ちょうど8枚の連番）でのラビット8の回数（3〜5人・各100ゲーム）', async () => {
+    const per: string[] = [];
     let declared = 0;
     for (const n of [3, 4, 5]) {
+      let all = 0;
+      let straight = 0;
       for (let seed = 1; seed <= 100; seed++) {
         await yieldToEventLoop();
-        declared += runCpuGame(n, seed * 7919 + n).stats.rabbitEight;
+        const { state, stats } = runCpuGame(n, seed * 7919 + n);
+        expect(state.phase).toBe('gameOver');
+        all += stats.rabbitEight;
+        straight += stats.rabbitEightStraight;
       }
+      declared += all;
+      per.push(`${n}人 ${all}回（うち連番${straight}回）`);
     }
-    console.log(`既定のラビット8：${declared}回（300ゲーム）`);
+    console.log(`既定のラビット8：${per.join('・')}／合計${declared}回（300ゲーム）`);
   }, 120_000);
 });
 

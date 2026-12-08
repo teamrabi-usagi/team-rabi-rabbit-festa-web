@@ -294,6 +294,11 @@ button.card:hover:not(:disabled) {
   background: #6d4c41;
   color: #fff;
 }
+.tag.rule-tag {
+  background: #2e7d32;
+  color: #fff;
+  vertical-align: middle;
+}
 .tag.turn-tag {
   background: #ffd54f;
   color: #3e2a1e;

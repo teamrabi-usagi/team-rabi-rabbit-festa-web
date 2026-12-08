@@ -5,7 +5,7 @@ import { decideCpuAction } from '../src/shared/game/cpu.js';
 import type { GameState } from '../src/shared/game/state.js';
 import { toPlayerView } from '../src/shared/game/view.js';
 import { normalizeRules } from '../src/shared/types.js';
-import { card, playState } from './cardHelpers.js';
+import { card, playState as basePlayState } from './cardHelpers.js';
 import { seededRng } from './rng.js';
 
 function act(state: GameState, p: number, action: Parameters<typeof applyAction>[2]) {
@@ -13,10 +13,26 @@ function act(state: GameState, p: number, action: Parameters<typeof applyAction>
   expect(r).toEqual({ ok: true });
 }
 
-describe('場のカードを手札に加える（takeField、既定 true）', () => {
-  it('既定で有効。設定で切り替えられる', () => {
-    expect(RS_RULES.takeField).toBe(true);
-    expect(normalizeRules({ takeField: false }).takeField).toBe(false);
+/** このファイルのテストは、捨て札拾いをオンにして遊ぶ（rules で上書きできる）。 */
+const playState: typeof basePlayState = (hands, opts = {}) => basePlayState(hands, { ...opts, rules: { takeField: true, ...opts.rules } });
+
+describe('捨て札拾い：場のカードを手札に加える（takeField、既定 false）', () => {
+  it('既定ではなし。設定でオンにできる', () => {
+    expect(RS_RULES.takeField).toBe(false);
+    expect(normalizeRules({}).takeField).toBe(false);
+    expect(normalizeRules({ takeField: true }).takeField).toBe(true);
+  });
+
+  it('既定（なし）では、場を上回って出しても選ばずに次の人へ。直前の組は場の下に残る', () => {
+    const s = basePlayState([[card(3, 0), card(9, 0)], [card(5, 0), card(1, 0)], [card(7, 0), card(2, 0)]]);
+    act(s, 0, { type: 'play', cards: [card(3, 0)] });
+    act(s, 1, { type: 'play', cards: [card(5, 0)] });
+    expect(s.pendingTake).toBeNull();
+    expect(toPlayerView(s, 1).pendingTake).toBeNull();
+    expect(s.turn).toBe(2);
+    expect(applyAction(s, 1, { type: 'takeField', take: true }).ok).toBe(false);
+    expect(s.players[1]!.hand).toEqual([card(1, 0)]);
+    expect(s.played).toEqual([card(3, 0), card(5, 0)]);
   });
 
   it('場を上回って出したら、直前の組を手札に加えるか選ぶ。加えたカードは手札に入り、場から消える', () => {

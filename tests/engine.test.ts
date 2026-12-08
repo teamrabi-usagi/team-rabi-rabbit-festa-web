@@ -118,7 +118,6 @@ describe('出す・パス・場の流れ', () => {
     act(s, 0, { type: 'play', cards: [card(7, 0)] });
     act(s, 1, { type: 'pass', draw: 'deck' });
     act(s, 2, { type: 'play', cards: [card(9, 0)] });
-    act(s, 2, { type: 'takeField', take: false });
     act(s, 3, { type: 'pass', draw: 'deck' });
     act(s, 0, { type: 'pass', draw: 'deck' });
     // P1 はさっきパスしたが、まだ流れていないので出せる
@@ -468,7 +467,7 @@ describe('特殊カード', () => {
   });
 
   it('8切り：場を上回って出したときは、直前の組を手札に加えるか選んでから場が流れる（8切りつきの8と同じ）', () => {
-    const s = playState([[card(5, 0), card(1, 0)], [card(8, 0), card(4, 0)], [card(3, 1), card(2, 0)]]);
+    const s = playState([[card(5, 0), card(1, 0)], [card(8, 0), card(4, 0)], [card(3, 1), card(2, 0)]], { rules: { takeField: true } });
     act(s, 0, { type: 'play', cards: [card(5, 0)] });
     act(s, 1, { type: 'play', cards: [card(8, 0)], kiri: true });
     expect(s.pendingTake).toEqual([card(5, 0)]);

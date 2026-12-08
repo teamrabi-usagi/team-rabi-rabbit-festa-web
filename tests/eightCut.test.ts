@@ -46,7 +46,7 @@ describe('8切りつきの8（eightCutCard）', () => {
       });
 
       it('1枚出しの場を上回って出すと、手札に加えるかを選んでから場が流れ、同じ人が続けて出す', () => {
-        const s = playState([[card(3, 0), card(9, 0)], [cut, card(1, 0), card(2, 0)], [card(7, 0), card(1, 1)]], { rules });
+        const s = playState([[card(3, 0), card(9, 0)], [cut, card(1, 0), card(2, 0)], [card(7, 0), card(1, 1)]], { rules: { ...rules, takeField: true } });
         act(s, 0, { type: 'play', cards: [card(3, 0)] });
         act(s, 1, { type: 'play', cards: [cut] });
         // takeField の選択は8切りの前

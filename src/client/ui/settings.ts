@@ -38,7 +38,7 @@ export function settingsFromQuery(query: string): AppSettings {
   if (fm !== null) partial.festaMaxField = Number(fm);
   const r8 = q.get('r8');
   if (r8 !== null) partial.rabbitEightCount = Number(r8);
-  for (const [key, opt] of [['r8straight', 'rabbitEightStraight'], ['r8wild', 'rabbitEightWild'], ['r8wildTop', 'rabbitEightWildTop'], ['takeField', 'takeField']] as const) {
+  for (const [key, opt] of [['r8straight', 'rabbitEightStraight'], ['r8wild', 'rabbitEightWild'], ['r8straightWild', 'rabbitEightStraightWild'], ['r8wildTop', 'rabbitEightWildTop'], ['takeField', 'takeField']] as const) {
     const x = q.get(key);
     if (x !== null) partial[opt] = x === '1' || x === 'true';
   }
@@ -73,6 +73,7 @@ export function settingsToQuery(s: AppSettings): string {
   if (r.rabbitEightCount !== DEFAULT_RULES.rabbitEightCount) q.set('r8', String(r.rabbitEightCount));
   if (r.rabbitEightStraight !== DEFAULT_RULES.rabbitEightStraight) q.set('r8straight', r.rabbitEightStraight ? '1' : '0');
   if (r.rabbitEightWild !== DEFAULT_RULES.rabbitEightWild) q.set('r8wild', r.rabbitEightWild ? '1' : '0');
+  if (r.rabbitEightStraightWild !== DEFAULT_RULES.rabbitEightStraightWild) q.set('r8straightWild', r.rabbitEightStraightWild ? '1' : '0');
   if (r.rabbitEightWildTop !== DEFAULT_RULES.rabbitEightWildTop) q.set('r8wildTop', r.rabbitEightWildTop ? '1' : '0');
   if (r.passDraw !== DEFAULT_RULES.passDraw) q.set('passDraw', r.passDraw);
   if (r.takeField !== DEFAULT_RULES.takeField) q.set('takeField', r.takeField ? '1' : '0');
@@ -88,4 +89,11 @@ export { CPU_NAMES } from '../../shared/online.js';
 
 export function abilityList(r: RuleOptions): readonly Ability[] {
   return r.allowedAbilities;
+}
+
+/** ルール設定の要点（オンラインの待合室で、ホスト以外の参加者にも見せる）。 */
+export function rulesSummary(r: RuleOptions): string {
+  const r8 = `ラビット8 同じ数字${r.rabbitEightCount}枚以上${r.rabbitEightStraight ? `か手札ちょうど${r.rabbitEightCount}枚の連番` : ''}`;
+  const cut8 = r.eightCutCard === 'off' ? 'なし' : r.eightCutCard === 'weakest' ? '一番弱い8' : '一番強い8';
+  return `捨て札拾い ${r.takeField ? 'あり' : 'なし'}・${r8}・8切りつきの8 ${cut8}`;
 }

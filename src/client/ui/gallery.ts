@@ -29,7 +29,7 @@ export function renderGallery(root: HTMLElement, rules: RuleOptions): void {
       <div class="card gallery-card" data-testid="direction-front">${directionCardSvg('front')}</div>
       <div class="card gallery-card" data-testid="direction-back">${directionCardSvg('back')}</div>
       <div class="card gallery-card" data-testid="summary-front">${summaryCardSvg('front')}</div>
-      <div class="card gallery-card" data-testid="summary-back">${summaryCardSvg('back')}</div>
+      <div class="card gallery-card" data-testid="summary-back">${summaryCardSvg('back', { takeField: rules.takeField })}</div>
     </div>
     <p><a href="./" style="color:#ffe082">開始画面へ</a></p>
   </div>`;

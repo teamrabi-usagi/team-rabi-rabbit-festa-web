@@ -4,6 +4,7 @@
 
 import { MAX_PLAYERS, MIN_PLAYERS } from '../../shared/types.js';
 import { CPU_NAMES, TURN_TIMEOUT_CHOICES, type CpuSpeed, type PublicRoomState, type RoomSettings } from '../../shared/online.js';
+import { rulesSummary } from './settings.js';
 import { readRules, rulesFieldset } from './startScreen.js';
 
 function esc(s: string): string {
@@ -175,7 +176,7 @@ export function renderLobby(root: HTMLElement, room: PublicRoomState, selfId: st
       el.checked = Number(el.value) === room.settings.seatCount;
     });
   } else {
-    (root.querySelector('#lobby-settings') as HTMLElement).innerHTML = `<h2>ホストの設定</h2><p data-testid="settings-summary">${esc(settingsSummary(room.settings))}</p><p class="muted">ホストがゲームを始めるのを待っています…</p>`;
+    (root.querySelector('#lobby-settings') as HTMLElement).innerHTML = `<h2>ホストの設定</h2><p data-testid="settings-summary">${esc(settingsSummary(room.settings))}</p><p data-testid="rules-summary">ルール：${esc(rulesSummary(room.settings.rules))}</p><p class="muted">ホストがゲームを始めるのを待っています…</p>`;
   }
   const actions = root.querySelector('#lobby-actions') as HTMLElement;
   actions.innerHTML = `${isHost ? '<button class="primary big" data-testid="start-online" id="start-online">ゲーム開始</button>' : ''}<button id="leave-room" data-testid="leave-lobby">部屋を出る</button>`;

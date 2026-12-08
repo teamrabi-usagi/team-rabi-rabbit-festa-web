@@ -70,7 +70,12 @@ describe('サマリーカード', () => {
   it('裏（既定）：手番でできること（フェスタは手札1枚ではできない）・ラビット8。8切りつきの8の項目はない', () => {
     const t = text(summaryCardSvg('back'));
     for (const w of ['出す', 'フェスタ', '特殊カード', 'パス：山札から1枚引く', 'ラビット8', '同じ数字8枚以上']) expect(t).toContain(w);
+    // ラビット8は、手札ちょうど8枚の連番でもよい
+    expect(t).toContain('ちょうど8枚の');
+    expect(t).toContain('連番で、いつでも宣言して上がり');
     expect(t).not.toContain('8切りつきの8');
+    // 捨て札拾いは既定でなし
+    expect(t).not.toContain('捨て札拾い');
     expect(t).not.toContain('★64');
     expect(t).toContain('手札が1枚のときはできない');
     expect(t).toContain('フェスタでは上がれない');
@@ -89,6 +94,23 @@ describe('サマリーカード', () => {
       expect(cardFaceSvg(card(8, 4))).toContain('eight-cut-badge');
       setEightCutCard(eightCutCardId('strongest'));
       expect(text(summaryCardSvg('back'))).toContain('一番強い8（★68）');
+    } finally {
+      setEightCutCard(null);
+    }
+  });
+
+  it('裏：捨て札拾い（takeField）がオンのときだけ、その項目。8切りつきの8と両方あっても、カードの中に収まる', () => {
+    const on = summaryCardSvg('back', { takeField: true });
+    expect(text(on)).toContain('捨て札拾い');
+    expect(text(on)).toContain('直前の組を');
+    expect(text(summaryCardSvg('back', { takeField: false }))).not.toContain('捨て札拾い');
+    const bottom = (svg: string): number => Math.max(...[...svg.matchAll(/<rect x="6" y="([d.]+)" width="88" height="([d.]+)"/g)].map((m) => Number(m[1]) + Number(m[2])));
+    expect(bottom(on)).toBeLessThanOrEqual(136);
+    try {
+      setEightCutCard(eightCutCardId('weakest'));
+      const both = summaryCardSvg('back', { takeField: true });
+      for (const w of ['ラビット8', '8切りつきの8', '捨て札拾い']) expect(text(both)).toContain(w);
+      expect(bottom(both)).toBeLessThanOrEqual(136);
     } finally {
       setEightCutCard(null);
     }

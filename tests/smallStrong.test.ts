@@ -83,7 +83,6 @@ describe('強さ：0が最強、革命で逆', () => {
     expect(s.revolution).toBe(true);
     expect(s.log.at(-1)!.text).toContain('大きいうさぎコンテスト！');
     act(s, 1, { type: 'play', cards: [c(8)] });
-    act(s, 1, { type: 'takeField', take: false });
     act(s, 2, { type: 'special', ability: 'revolution' });
     expect(s.revolution).toBe(false);
     expect(s.log.at(-1)!.text).toContain('小さいうさぎコンテスト！');
@@ -214,13 +213,12 @@ describe('ラビット8・8切り・場のカードを手札に加える', () =>
   it('8切り：特殊カードを8を含む組と一緒に使うと、場を流して続けて出す', () => {
     const s = playState([[c(8, 7), c(3), c(4)], [c(9), c(10)], [c(11), c(12)]], { turn: 0, field: single(c(10, 0)) });
     act(s, 0, { type: 'play', cards: [c(8, 7)], kiri: true });
-    act(s, 0, { type: 'takeField', take: false });
     expect(s.field).toBeNull();
     expect(s.turn).toBe(0);
   });
 
   it('場を上回って出したら、直前の組（より弱い組）を手札に加えられる', () => {
-    const s = playState([[c(2), c(9)], [c(11)], [c(12)]], { turn: 0, field: single(c(6, 3)) });
+    const s = playState([[c(2), c(9)], [c(11)], [c(12)]], { turn: 0, field: single(c(6, 3)), rules: { takeField: true } });
     act(s, 0, { type: 'play', cards: [c(2)] });
     expect(s.pendingTake).toEqual([c(6, 3)]);
     act(s, 0, { type: 'takeField', take: true });

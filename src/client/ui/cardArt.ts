@@ -448,13 +448,13 @@ function summaryLines(x: number, y: number, lines: readonly string[], size = 4.9
   return lines.map((t, i) => `<text x="${x}" y="${(y + i * step).toFixed(2)}" font-size="${size}" font-weight="700" fill="${fill}" ${SUMMARY_JP}>${t}</text>`).join('');
 }
 
-/** 1項目：薄い紫の板に、アイコン・見出し・説明。h は板の高さ。 */
-function summaryRow(y: number, h: number, icon: string, title: string, lines: readonly string[]): string {
+/** 1項目：薄い紫の板に、アイコン・見出し・説明。h は板の高さ。compact は項目が多いときの詰めた書き方（字を少し小さく）。 */
+function summaryRow(y: number, h: number, icon: string, title: string, lines: readonly string[], compact = false): string {
   return `
     <rect x="6" y="${y}" width="88" height="${h}" rx="4" fill="#f3e5f5" stroke="#ce93d8" stroke-width="0.6"/>
-    <g transform="translate(12.5 ${y + 6}) scale(0.5) translate(-12.5 ${-(y + 6)})">${icon}</g>
-    <text x="20" y="${y + 8.2}" font-size="6.6" font-weight="900" fill="#6a1b9a" ${SUMMARY_JP}>${title}</text>
-    ${summaryLines(9, y + 14.6, lines)}`;
+    <g transform="translate(12.5 ${y + 6}) scale(${compact ? 0.42 : 0.5}) translate(-12.5 ${-(y + 6)})">${icon}</g>
+    <text x="20" y="${y + (compact ? 7.2 : 8.2)}" font-size="${compact ? 6 : 6.6}" font-weight="900" fill="#6a1b9a" ${SUMMARY_JP}>${title}</text>
+    ${compact ? summaryLines(9, y + 12.6, lines, 4.5, 5.2) : summaryLines(9, y + 14.6, lines)}`;
 }
 
 /** サマリーカードの小さなうさぎ（王冠つき。特殊カードと同じ顔）。 */
@@ -480,12 +480,47 @@ function iconRabbitEight(x: number, y: number): string {
   return `<g transform="translate(${x} ${y})"><circle r="10" fill="#fff3e0" stroke="#ef6c00" stroke-width="1.5"/><ellipse cx="-3.4" cy="-6" rx="2.2" ry="5" fill="#fff" stroke="#ef6c00" stroke-width="1"/><ellipse cx="3.4" cy="-6" rx="2.2" ry="5" fill="#fff" stroke="#ef6c00" stroke-width="1"/><circle cy="2" r="5.6" fill="#fff" stroke="#ef6c00" stroke-width="1"/><text y="4.6" text-anchor="middle" font-size="8" font-weight="900" fill="#e65100" font-family="Arial,sans-serif">8</text></g>`;
 }
 
+/** 捨て札拾いのアイコン：2枚のカードと、手札へ引き寄せる矢印。 */
+function iconTakeField(x: number, y: number): string {
+  return `<g transform="translate(${x} ${y})"><circle r="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/><rect x="-6.5" y="-6.5" width="7" height="10" rx="1.2" fill="#fff" stroke="#2e7d32" stroke-width="1" transform="rotate(-12 -3 -1.5)"/><rect x="-1.5" y="-5" width="7" height="10" rx="1.2" fill="#fff" stroke="#2e7d32" stroke-width="1" transform="rotate(10 2 0)"/><path d="M-5 6.5q5 3 10 0" fill="none" stroke="#1b5e20" stroke-width="1.6" stroke-linecap="round"/><path d="M5 6.5l-2.6 -1.8M5 6.5l-0.6 2.8" stroke="#1b5e20" stroke-width="1.4" stroke-linecap="round"/></g>`;
+}
+
+/** サマリーカードの裏の下の項目：ラビット8と、設定であるときだけ8切りつきの8・捨て札拾い。3つ並ぶときは詰めて書く。 */
+function summaryBackRows(takeField: boolean): string {
+  const rows: { icon: (x: number, y: number) => string; title: string; lines: string[]; short?: string[] }[] = [
+    { icon: iconRabbitEight, title: 'ラビット8', lines: ['同じ数字8枚以上か、ちょうど8枚の', '連番で、いつでも宣言して上がり。'] },
+  ];
+  if (eightCutId !== null) {
+    const which = eightCutId === eightCutCardId('weakest') ? '一番弱い' : '一番強い';
+    rows.push({ icon: iconKiri, title: '8切りつきの8', lines: [`${which}8（★${cardStar(eightCutId)}）。出すと場を`, '流して自分から出す。'], short: [`${which}8（★${cardStar(eightCutId)}）。場を流す。`] });
+  }
+  if (takeField) {
+    rows.push({ icon: iconTakeField, title: '捨て札拾い', lines: ['場を上回ったら、直前の組を', '手札に加えてもよい。'], short: ['上回ったら直前の組を手札に加えてよい'] });
+  }
+  if (rows.length === 1) {
+    return summaryRow(96, 22, iconRabbitEight(12.5, 102), 'ラビット8', rows[0]!.lines);
+  }
+  if (rows.length === 2) {
+    return rows.map((r, i) => summaryRow(84 + i * 24, 22, r.icon(12.5, 90 + i * 24), r.title, r.lines)).join('');
+  }
+  // 3つ：ラビット8は2行、ほかは1行に詰める
+  let y = 83;
+  return rows
+    .map((r, i) => {
+      const h = i === 0 ? 19 : 15;
+      const row = summaryRow(y, h, r.icon(12.5, y + 6), r.title, r.short ?? r.lines, true);
+      y += h + 1;
+      return row;
+    })
+    .join('');
+}
+
 /**
  * サマリーカード（1人1枚、手元に置く）。特殊カードと同じ紫と金の枠。小さくても読めるよう、説明は薄い紫の板に濃い字で書く。
  * - 表：特殊カードの4つの能力（アイコンは特殊カードと同じ）と共通の決まり。
- * - 裏：手番でできること・ラビット8。8切りつきの8（設定 eightCutCard、既定はなし）があるときだけ、その項目も。
+ * - 裏：手番でできること・ラビット8。8切りつきの8（設定 eightCutCard）と捨て札拾い（設定 takeField）は、あるときだけその項目も（どちらも既定はなし）。
  */
-export function summaryCardSvg(side: SummarySide): string {
+export function summaryCardSvg(side: SummarySide, opts: { readonly takeField?: boolean } = {}): string {
   const g = nextId('sum');
   const head = side === 'front' ? 'サマリー　特殊カード' : 'サマリー　手番と役';
   const frame = `
@@ -519,8 +554,7 @@ export function summaryCardSvg(side: SummarySide): string {
     ${summaryNumber(2, 12, 43)}${summaryLines(17, 44.7, ['フェスタ：場に1枚足す', '（場が3枚未満のとき）', '手札が1枚のときはできない', '（フェスタでは上がれない）'], 4.9, 5.6)}
     ${summaryNumber(3, 12, 65.4)}${summaryLines(17, 67.1, ['特殊カード：表を見る', '（オーバーフェスタは上がれる）'], 4.9, 5.6)}
     ${summaryNumber(4, 12, 76.6)}${summaryLines(17, 78.3, ['パス：山札から1枚引く'], 4.9, 5.6)}
-    ${eightCutId === null ? summaryRow(96, 22, iconRabbitEight(12.5, 102), 'ラビット8', ['同じ数字8枚以上で、いつでも', '宣言して上がり。']) : summaryRow(84, 22, iconRabbitEight(12.5, 90), 'ラビット8', ['同じ数字8枚以上で、いつでも', '宣言して上がり。'])}
-    ${eightCutId === null ? '' : summaryRow(108, 22, iconKiri(12.5, 114), '8切りつきの8', [`${eightCutId === eightCutCardId('weakest') ? '一番弱い' : '一番強い'}8（★${cardStar(eightCutId)}）。出すと場を`, '流して自分から出す。'])}
+    ${summaryBackRows(opts.takeField === true)}
   `,
     'card-summary summary-back',
   );

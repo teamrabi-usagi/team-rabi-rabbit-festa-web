@@ -17,9 +17,7 @@ describe('捨て札の山（除外はなく、場が流れたら場のカード�
     const pile = [...s.discard];
     act(s, 0, { type: 'play', cards: [card(3, 0)] });
     act(s, 1, { type: 'play', cards: [card(5, 0)] });
-    act(s, 1, { type: 'takeField', take: false });
     act(s, 2, { type: 'play', cards: [card(7, 0)] });
-    act(s, 2, { type: 'takeField', take: false });
     // 上回られたカードも流れるまでは捨て札の山に入らない
     expect(s.discard).toEqual(pile);
     expect(s.played).toEqual([card(3, 0), card(5, 0), card(7, 0)]);
@@ -52,9 +50,7 @@ describe('捨て札の山（除外はなく、場が流れたら場のカード�
     const pile = [...s.discard];
     act(s, 0, { type: 'play', cards: [card(3, 0)] });
     act(s, 1, { type: 'play', cards: [card(5, 0)] });
-    act(s, 1, { type: 'takeField', take: false });
     act(s, 2, { type: 'play', cards: [card(8, 0)], kiri: true });
-    act(s, 2, { type: 'takeField', take: false });
     expect(s.field).toBeNull();
     expect(s.discard).toEqual([...pile, card(3, 0), card(5, 0), card(8, 0)]);
     expect(s.players[2]!.special).toBe('used');

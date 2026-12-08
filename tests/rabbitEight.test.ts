@@ -23,9 +23,11 @@ const run = (low: number, n: number, skip: number | null = null): CardId[] =>
     .map((v) => card(v, 0));
 
 describe('ラビット8', () => {
-  it('既定の設定値：8枚・連番なし・ワイルドを数える・ワイルドは連番の一番上にもなれる', () => {
+  it('既定の設定値：8枚・ちょうど8枚の連番もよい・同じ数字ではワイルドを数える・連番ではワイルドを数えない', () => {
     expect(RS_RULES.rabbitEightCount).toBe(8);
-    expect(RS_RULES.rabbitEightStraight).toBe(false);
+    expect(RS_RULES.rabbitEightStraight).toBe(true);
+    expect(RS_RULES.rabbitEightStraightWild).toBe(false);
+    expect(normalizeRules({ rabbitEightStraightWild: true }).rabbitEightStraightWild).toBe(true);
     expect(RS_RULES.rabbitEightWild).toBe(true);
     expect(RS_RULES.rabbitEightWildTop).toBe(true);
     expect(normalizeRules({ rabbitEightCount: 6, rabbitEightStraight: true, rabbitEightWild: false }).rabbitEightCount).toBe(6);
@@ -99,50 +101,86 @@ describe('ラビット8', () => {
     expect(rabbitEightMatch(ten, 1)).toMatchObject({ kind: 'same', wild: true });
   });
 
-  it('既定では連番8枚では上がれない（rabbitEightStraight=false）', () => {
-    const s = playState([[card(6, 0), card(13)], [...run(2, 8), card(1, 0)], [card(3, 1), card(2, 1)]]);
+  it('手札がちょうど8枚で、その8枚が数字の連番（3-4-5-6-7-8-9-10）なら、いつでも宣言して上がれる（既定）', () => {
+    const hand = run(3, 8);
+    const s = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]]);
     s.players[1]!.special = 'used';
-    expect(rabbitEightMatch(s, 1)).toBeNull();
-    expect(applyAction(s, 1, { type: 'rabbitEight' }).ok).toBe(false);
-    const w = playState([[card(6, 0), card(13)], [...run(2, 8, 5), card(1, 0)], [card(3, 1), card(2, 1)]]);
-    expect(rabbitEightMatch(w, 1)).toBeNull();
-  });
-
-  it('rabbitEightStraight=true なら、8枚の連番（2-3-4-5-6-7-8-9）で上がれる。同じ数字が混ざっていてもよい', () => {
-    const rules = { rabbitEightStraight: true };
-    const s = playState([[card(6, 1), card(13)], [...run(2, 8), card(5, 1), card(1, 0)], [card(3, 1), card(2, 1)]], { rules });
-    s.players[1]!.special = 'used';
-    expect(rabbitEightMatch(s, 1)).toEqual({ kind: 'straight', low: 2, top: 9, wild: false, wildAs: null });
+    expect(rabbitEightMatch(s, 1)).toEqual({ kind: 'straight', low: 3, top: 10, wild: false, wildAs: null });
     act(s, 1, { type: 'rabbitEight' });
     expect(s.players[1]!.out).toBe(true);
-    expect(s.log.at(-2)!.text).toContain('2〜9の連番');
-    // 7枚の連番ではできない。13 の次は 1 に戻らない
-    const seven = playState([[card(6, 1), card(13)], [...run(2, 7), card(11, 0)], [card(3, 1), card(2, 1)]], { rules });
+    expect(s.log.at(-2)!.text).toContain('3〜10の連番');
+    expect(s.lastRabbitEight).toMatchObject({ kind: 'straight', low: 3, top: 10, wild: false });
+    // 特殊カードが手元に残っていても（ワイルドを使わずに）上がれる
+    const held = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]]);
+    expect(rabbitEightMatch(held, 1)).toEqual({ kind: 'straight', low: 3, top: 10, wild: false, wildAs: null });
+    act(held, 1, { type: 'rabbitEight' });
+    expect(held.players[1]!.special).toBe('held');
+    // CPUは成り立ったらすぐ宣言する
+    const cpu = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]]);
+    expect(decideCpuAction(cpu, 1, seededRng(1))).toEqual({ type: 'rabbitEight' });
+    expect(cpuRabbitEightDeclarer(cpu)).toBe(1);
+  });
+
+  it('手札が9枚なら、その中に8枚の連番があっても上がれない。同じ数字が混ざった9枚でもできない', () => {
+    const nine = playState([[card(6, 1), card(13)], [...run(3, 8), card(13, 0)], [card(3, 1), card(2, 1)]]);
+    expect(rabbitEightMatch(nine, 1)).toBeNull();
+    expect(applyAction(nine, 1, { type: 'rabbitEight' }).ok).toBe(false);
+    expect(nine.players[1]!.out).toBe(false);
+    const dup = playState([[card(6, 1), card(13)], [...run(3, 8), card(5, 1)], [card(3, 1), card(2, 1)]]);
+    expect(rabbitEightMatch(dup, 1)).toBeNull();
+    const nineRun = playState([[card(6, 1), card(13)], run(3, 9), [card(3, 1), card(2, 1)]]);
+    expect(rabbitEightMatch(nineRun, 1)).toBeNull();
+  });
+
+  it('7枚以下ではできない。8枚でも連番でなければ（抜けがある・13 の次は 1 に戻らない）できない', () => {
+    const seven = playState([[card(6, 1), card(13)], run(2, 7), [card(3, 1), card(2, 1)]]);
     seven.players[1]!.special = 'used';
     expect(rabbitEightMatch(seven, 1)).toBeNull();
-    const wrap = playState([[card(6, 1), card(10, 1)], [...run(9, 5), ...run(1, 3)], [card(3, 1), card(2, 1)]], { rules });
+    const gap = playState([[card(6, 1), card(13)], [...run(2, 8, 5), card(11, 0)], [card(3, 1), card(2, 1)]]);
+    gap.players[1]!.special = 'used';
+    expect(rabbitEightMatch(gap, 1)).toBeNull();
+    const wrap = playState([[card(6, 1), card(10, 1)], [...run(9, 5), ...run(1, 3)], [card(3, 1), card(2, 1)]]);
     wrap.players[1]!.special = 'used';
     expect(rabbitEightMatch(wrap, 1)).toBeNull();
   });
 
-  it('rabbitEightStraight=true なら、7枚の連番＋ワイルドで抜けている1枚を埋めて上がれる', () => {
-    const rules = { rabbitEightStraight: true };
-    const s = playState([[card(6, 1), card(13)], [...run(2, 8, 5), card(1, 0)], [card(3, 1), card(2, 1)]], { rules });
+  it('連番でワイルドは数えない（既定 rabbitEightStraightWild=false）：7枚の連番＋ワイルドでは上がれない', () => {
+    // 手札7枚（2〜9 の 5 抜け）＋手元の特殊カード
+    const s = playState([[card(6, 1), card(13)], run(2, 8, 5), [card(3, 1), card(2, 1)]]);
+    expect(s.players[1]!.special).toBe('held');
+    expect(rabbitEightMatch(s, 1)).toBeNull();
+    expect(applyAction(s, 1, { type: 'rabbitEight' }).ok).toBe(false);
+    // 同じ数字のほうは、今までどおりワイルドを1枚分に数える
+    expect(rabbitEightMatch(playState([[card(6, 1), card(13)], many(1, 7), [card(3, 1), card(2, 1)]]), 1)).toMatchObject({ kind: 'same', wild: true });
+  });
+
+  it('rabbitEightStraightWild=true なら、手札7枚の連番＋ワイルドで抜けている1枚を埋めて上がれる（手札8枚＋ワイルドはできない）', () => {
+    const rules = { rabbitEightStraightWild: true };
+    const s = playState([[card(6, 1), card(13)], run(2, 8, 5), [card(3, 1), card(2, 1)]], { rules });
     expect(rabbitEightMatch(s, 1)).toEqual({ kind: 'straight', low: 2, top: 9, wild: true, wildAs: 5 });
     act(s, 1, { type: 'rabbitEight' });
     expect(s.players[1]!.special).toBe('used');
     // ワイルドがもう使用済みなら、7枚の連番ではできない
-    const used = playState([[card(6, 1), card(13)], [...run(2, 8, 5), card(1, 0)], [card(3, 1), card(2, 1)]], { rules });
+    const used = playState([[card(6, 1), card(13)], run(2, 8, 5), [card(3, 1), card(2, 1)]], { rules });
     used.players[1]!.special = 'used';
     expect(rabbitEightMatch(used, 1)).toBeNull();
+    // 手札8枚（抜けのある連番＋1枚）にワイルドを足しても、手札の全部が連番にならないのでできない
+    const eight = playState([[card(6, 1), card(13)], [...run(2, 8, 5), card(12, 0)], [card(3, 1), card(2, 1)]], { rules });
+    expect(rabbitEightMatch(eight, 1)).toBeNull();
+  });
+
+  it('rabbitEightStraight=false なら、手札ちょうど8枚の連番でも上がれない', () => {
+    const s = playState([[card(6, 1), card(13)], run(2, 8), [card(3, 1), card(2, 1)]], { rules: { rabbitEightStraight: false } });
+    s.players[1]!.special = 'used';
+    expect(rabbitEightMatch(s, 1)).toBeNull();
   });
 
   it('連番の一番上をワイルドで埋めるのは、既定ではよい。rabbitEightWildTop=false なら一番上にはできない', () => {
     // 1〜7 ＋ワイルドで 8 の代わり（1 の下はないので、ほかの埋め方はない）
-    const hand = [...run(1, 7), card(10, 0)];
-    const s = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]], { rules: { rabbitEightStraight: true } });
+    const hand = run(1, 7);
+    const s = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]], { rules: { rabbitEightStraightWild: true } });
     expect(rabbitEightMatch(s, 1)).toEqual({ kind: 'straight', low: 1, top: 8, wild: true, wildAs: 8 });
-    const t = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]], { rules: { rabbitEightStraight: true, rabbitEightWildTop: false } });
+    const t = playState([[card(6, 1), card(13)], hand, [card(3, 1), card(2, 1)]], { rules: { rabbitEightStraightWild: true, rabbitEightWildTop: false } });
     expect(rabbitEightMatch(t, 1)).toBeNull();
   });
 

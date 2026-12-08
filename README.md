@@ -41,10 +41,10 @@ GOTOJAIL! と同じ「1 Web Service」構成（Express + Socket.IO が dist/clie
 - `passDraw` はパスしたときの引き方：`forced`（既定・山札から必ず1枚引く。山札がなければ引かない）／`optional`（山札から引いてもよい）／`none`（引かない）／`swap`（山札から1枚引いて1枚捨てる・試験用）。どれでも捨て札の山からは引けない。
 - 特殊カードの8切りは、手札の8を含む組を出すときに一緒に使う（「特殊カードで8切りにして出す」ボタン）。場を上回れるときと何もない場への切り出しで使え、出したら場を流して続けて出せる。
 - `cut8` は8切りつきの8：`off`（既定・なし）／`weakest`（8の中でふだん一番弱い★36）／`strongest`（一番強い★29）。選んだカードを含む組を出すと、場を流して続けて出せる。カード一覧（`?gallery=1&cut8=weakest` など）・カードの印・サマリーカードの裏の項目は、選んだときだけ出る。
-- `takeField=0` で「場を上回って出したら、直前に場にあったカードを手札に加えてもよい」をなくす（既定は加えてもよい）。
+- 捨て札拾い（場を上回って出したら、直前に場にあった組を手札に加えてもよい）は既定でなし。`takeField=1` か、開始画面・オンラインの部屋の設定の「捨て札拾い」でオンにできる（オンのときだけサマリーカードの裏に項目が出る）。
 - 捨て札の山は1つ（「除外」はない）。空から始まり、手札構築で捨てたカードと、場が流れたときの場のカード（出した順・最後に出したカードが一番上）が入る。山札にリシャッフルして戻すことはなく、だれも捨て札の山からは引かない。
 - フェスタ・オーバーフェスタは、場が強くならなくても足してよい：連番は場の一番上の次か一番下の前のどちらへも、同じ数字は★に関係なく足せる。場の強さは足したカードを含めた組の強さで計算し直す（革命中も同じ。前の `festaRev` の設定はなくした）。
-- ラビット8の設定：`r8`（必要な枚数・既定8）／`r8wild=0`（特殊カードをワイルドとして数えない）／`r8straight=1`（連番でもよい）／`r8wildTop=0`（連番の一番強い数字をワイルドで埋めない）。8枚以上ある数字は8〜12（7は特殊カードをワイルドとして数えたときだけ）。
+- ラビット8：同じ数字8枚以上か、手札ちょうど8枚の8連番（例：3〜10）で、いつでも宣言して上がれる。設定：`r8`（必要な枚数・既定8）／`r8wild=0`（同じ数字で特殊カードをワイルドとして数えない）／`r8straight=0`（連番をなくす）／`r8straightWild=1`（連番でもワイルドを数える。既定は数えない）／`r8wildTop=0`（連番の一番強い数字をワイルドで埋めない）。8枚以上ある数字は8〜12（7は特殊カードをワイルドとして数えたときだけ）。
 - カード一覧（デザイン確認）：`/?gallery=1`。通常カードの上端と下端の真ん中の●の数は、その数字のカードの枚数（0と1は1個 … 12は12個）。一番強い0は金の枠と後光・王冠のうさぎ。強さの向きカード（表・裏）とサマリーカードも並ぶ。
 
 ## 構成
@@ -69,7 +69,7 @@ gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest + Expr
 ## テスト
 
 ```bash
-npm test             # 既定の small-strong（0が最強・革命で逆・フェスタの向き・ワイルド・ラビット8の対象・強さの向きカード、tests/smallStrong.test.ts）と、旧構成 rare-strong で書いたテスト（tests/legacyRules.ts を読み込むファイル）＋ルールエンジンの単体テスト＋捨て札の山・場のカードを加える（takeField）のテスト＋カードの●の数＋CPUだけで3・4・5人のゲームを各100回（パスで引くのは山札だけ・捨て札の山をリシャッフルしないこと・takeField を使うことの確認も同じ300ゲーム＋比較用に optional の102ゲーム）＋オプション違い220回＋8切り・オーバーフェスタの使用確認45回＋同じ数字の場へのフェスタの使用確認90回＋4枚以上の場に同じ枚数の組を出す確認300回＋ラビット8（必要枚数を減らした180ゲームと既定の300ゲーム）＋8切りつきの8（★64・★68の両方の単体テストと、★68での3・4・5人×100ゲーム）
+npm test             # 既定の small-strong（0が最強・革命で逆・フェスタの向き・ワイルド・ラビット8の対象・強さの向きカード、tests/smallStrong.test.ts）と、旧構成 rare-strong で書いたテスト（tests/legacyRules.ts を読み込むファイル）＋ルールエンジンの単体テスト＋捨て札の山・捨て札拾い（takeField、既定なし）のテスト＋カードの●の数＋CPUだけで3・4・5人のゲームを各100回（パスで引くのは山札だけ・捨て札の山をリシャッフルしないこと・捨て札拾いの選択が既定で起きないことの確認も同じ300ゲーム＋捨て札拾いありの60ゲーム＋比較用に optional の102ゲーム）＋オプション違い220回＋8切り・オーバーフェスタの使用確認45回＋同じ数字の場へのフェスタの使用確認90回＋4枚以上の場に同じ枚数の組を出す確認300回＋ラビット8（必要枚数を減らした180ゲームと既定の300ゲーム。同じ数字と8連番の回数を数える）＋8切りつきの8（★64・★68の両方の単体テストと、★68での3・4・5人×100ゲーム）
 npm run typecheck
 ```
 
@@ -77,7 +77,7 @@ npm run typecheck
 
 ブラウザで最後まで遊ぶ確認（Playwright）：`npm run dev` を起動したまま `npm run screenshots`。`screenshots/` に各場面の画像ができる（引数：`node scripts/playthrough.mjs <URL> <CPU人数> <seed> <ファイル名の接頭辞>`）。
 
-4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 1〜7 の7枚の階段に 4〜10 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。フェスタの確認：`node scripts/festa-check.mjs <URL>`（ペアの場に同じ数字を足す・革命中のペアの場・階段に足す。`screenshots/18`〜`23`）。ラビット8の確認：`node scripts/rabbit8-check.mjs <URL>`（CPUの手番中にあなたが宣言する・CPUが7枚＋ワイルドで宣言する。`screenshots/24`〜`26`）。捨て札の山・パス・場のカードを加える場面の確認：`node scripts/pass-draw-check.mjs <URL>`（手札構築は山札からだけ・場を上回った後の「場にあったカードを手札に加える／加えない」・パスで山札から自動で1枚・場が流れて場のカードが捨て札の山の一番上に・山札0枚でパスしても引かない。`screenshots/27`〜`31`）。`npm run screenshots` の `07-take-field.png` も、場のカードを加えるかを選ぶ場面。カード一覧：`node scripts/shot.mjs "<URL>?gallery=1" screenshots/08-card-gallery.png`。 特殊カードの8切りの確認：`node scripts/kiri-check.mjs <URL>`（ダイアログ・8切りを使うモード・「特殊カードで8切りにして出す」・発動・切り出し・サマリーカード・カード一覧。`screenshots/45`〜`53`）。
+4枚以上の場に同じ枚数を出す場面の確認：`node scripts/big-field-check.mjs <URL>`（seed 固定で自分の手番まで進め、場と手札を置きかえて 1〜7 の7枚の階段に 4〜10 を出す。`screenshots/16-big-field-select.png`・`17-big-field-played.png`）。ワイルドの解釈ボタンの確認：`node scripts/wild-check.mjs <URL>`。フェスタの確認：`node scripts/festa-check.mjs <URL>`（ペアの場に同じ数字を足す・革命中のペアの場・階段に足す。`screenshots/18`〜`23`）。ラビット8の確認：`node scripts/rabbit8-check.mjs <URL>`（CPUの手番中にあなたが宣言する・CPUが7枚＋ワイルドで宣言する。`screenshots/24`〜`26`）。8連番のラビット8と捨て札拾いの設定の確認：`node scripts/straight-takefield-check.mjs <URL> [オンラインのURL]`（開始画面のルール設定・手札9枚ではボタンが出ない・3〜10の8連番で宣言・サマリーカードの裏（既定／捨て札拾いあり）・オンラインでホストが捨て札拾いをオンにすると参加者の待合室とゲーム画面に出る。`screenshots/60`〜`67`）。捨て札の山・パス・場のカードを加える場面の確認：`node scripts/pass-draw-check.mjs <URL>`（手札構築は山札からだけ・場を上回った後の「場にあったカードを手札に加える／加えない」・パスで山札から自動で1枚・場が流れて場のカードが捨て札の山の一番上に・山札0枚でパスしても引かない。`screenshots/27`〜`31`）。`npm run screenshots` の `07-take-field.png` も、場のカードを加えるかを選ぶ場面。カード一覧：`node scripts/shot.mjs "<URL>?gallery=1" screenshots/08-card-gallery.png`。 特殊カードの8切りの確認：`node scripts/kiri-check.mjs <URL>`（ダイアログ・8切りを使うモード・「特殊カードで8切りにして出す」・発動・切り出し・サマリーカード・カード一覧。`screenshots/45`〜`53`）。
 
 特殊カードの能力の組み合わせの比較（CPUだけ・4人・1条件100ゲーム。1本ずつ低優先度で）：`start /b /wait /belownormal node node_modules\vite-node\vite-node.mjs scripts\ability-sim.ts -- run base all`（制限なし）・`-- run base kiri`（1人だけ8切りに限る。revolution・wild・overFesta・none も同じ）を順に回し、`node node_modules\vite-node\vite-node.mjs scripts\ability-sim.ts -- report` で表にする。
 

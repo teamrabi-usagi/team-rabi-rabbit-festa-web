@@ -25,6 +25,8 @@ export interface SimStats {
   festaPair: number;
   /** ラビット8の宣言の回数（手番以外・手札構築中を含む）。 */
   rabbitEight: number;
+  /** そのうち連番（手札ちょうど8枚の連番）での宣言の回数。 */
+  rabbitEightStraight: number;
   /** パスして山札から引いた／引かなかった回数（パスで引けるのは山札からだけ）。 */
   passDeck: number;
   passNone: number;
@@ -58,7 +60,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
     rules,
     rng,
   );
-  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0, takeYes: 0, takeNo: 0, takeCards: 0, eightCut: 0 };
+  const stats: SimStats = { rounds: 0, actions: 0, kiri: 0, overFesta: 0, maxField: 0, maxSame: 0, bigPlays: 0, festaSame: 0, festaPair: 0, rabbitEight: 0, rabbitEightStraight: 0, passDeck: 0, passNone: 0, passNoneWithCards: 0, passNoneDiscardLeft: 0, takeYes: 0, takeNo: 0, takeCards: 0, eightCut: 0 };
   let guard = 0;
   while (s.phase !== 'gameOver') {
     if (++guard > 20000) throw new Error(`game did not finish (n=${n}, seed=${seed})`);
@@ -74,6 +76,7 @@ export function runCpuGame(n: number, seed: number, rules: RuleOptions = DEFAULT
       const r = applyAction(s, r8, { type: 'rabbitEight' }, rng);
       if (!r.ok) throw new Error(`rabbitEight rejected (n=${n}, seed=${seed}): ${r.code}`);
       stats.rabbitEight++;
+      if (s.lastRabbitEight?.kind === 'straight') stats.rabbitEightStraight++;
       continue;
     }
     const action = decideCpuAction(s, s.turn, rng);

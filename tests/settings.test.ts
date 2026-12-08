@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, settingsFromQuery, settingsToQuery } from '../src/client/ui/settings.js';
+import { DEFAULT_SETTINGS, rulesSummary, settingsFromQuery, settingsToQuery } from '../src/client/ui/settings.js';
 import { DEFAULT_RULES } from '../src/shared/types.js';
 
 describe('URLの設定', () => {
@@ -26,10 +26,25 @@ describe('URLの設定', () => {
   });
 
   it('ラビット8もURLで切り替えられる。なくした festaRev は無視する', () => {
-    const s = settingsFromQuery('?r8=7&r8straight=1&r8wild=0&r8wildTop=0&festaRev=normal');
-    expect(s.rules).toMatchObject({ rabbitEightCount: 7, rabbitEightStraight: true, rabbitEightWild: false, rabbitEightWildTop: false });
+    const s = settingsFromQuery('?r8=7&r8straight=0&r8wild=0&r8straightWild=1&r8wildTop=0&festaRev=normal');
+    expect(s.rules).toMatchObject({ rabbitEightCount: 7, rabbitEightStraight: false, rabbitEightWild: false, rabbitEightStraightWild: true, rabbitEightWildTop: false });
     expect(s.rules).not.toHaveProperty('festaRevolution');
     expect(settingsFromQuery(`?${settingsToQuery(s)}`)).toEqual(s);
+  });
+
+  it('捨て札拾い（takeField）は既定でなし。URLでオンにでき、往復しても同じ', () => {
+    expect(settingsFromQuery('').rules.takeField).toBe(false);
+    const s = settingsFromQuery('?takeField=1');
+    expect(s.rules.takeField).toBe(true);
+    expect(settingsToQuery(s)).toContain('takeField=1');
+    expect(settingsFromQuery(`?${settingsToQuery(s)}`)).toEqual(s);
+    // 既定のままなら URL に書かない
+    expect(settingsToQuery(settingsFromQuery(''))).not.toContain('takeField');
+  });
+
+  it('ルールの要点：捨て札拾いのあり・なしと、ラビット8の成り立ち方', () => {
+    expect(rulesSummary(DEFAULT_RULES)).toBe('捨て札拾い なし・ラビット8 同じ数字8枚以上か手札ちょうど8枚の連番・8切りつきの8 なし');
+    expect(rulesSummary({ ...DEFAULT_RULES, takeField: true, rabbitEightStraight: false })).toContain('捨て札拾い あり・ラビット8 同じ数字8枚以上・');
   });
 
   it('往復しても同じ設定になる', () => {

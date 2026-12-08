@@ -21,8 +21,9 @@ export function rulesFieldset(r: RuleOptions): string {
           <select name="festaMax"><option value="3" ${r.festaMaxField === 3 ? 'selected' : ''}>3枚（既定）</option><option value="4" ${r.festaMaxField === 4 ? 'selected' : ''}>4枚（3枚の場にも足せる）</option></select></label>
         <div class="radio-row">ラビット8（そろったらいつでも宣言して上がれる）：
           <label>必要な枚数 <input type="number" name="r8" min="4" max="12" value="${r.rabbitEightCount}"></label>
-          <label><input type="checkbox" name="r8straight" ${r.rabbitEightStraight ? 'checked' : ''}> 連番でもよい<span class="muted">既定：同じ数字だけ</span></label>
-          <label><input type="checkbox" name="r8wild" ${r.rabbitEightWild ? 'checked' : ''}> 特殊カードをワイルドとして1枚分に数える</label>
+          <label><input type="checkbox" name="r8straight" ${r.rabbitEightStraight ? 'checked' : ''}> 手札ちょうど必要な枚数の連番でもよい<span class="muted">既定：よい</span></label>
+          <label><input type="checkbox" name="r8wild" ${r.rabbitEightWild ? 'checked' : ''}> 同じ数字で、特殊カードをワイルドとして1枚分に数える</label>
+          <label><input type="checkbox" name="r8straightWild" ${r.rabbitEightStraightWild ? 'checked' : ''}> 連番でも、特殊カードをワイルドとして1枚分に数える<span class="muted">既定：数えない</span></label>
           <label><input type="checkbox" name="r8wildTop" ${r.rabbitEightWildTop ? 'checked' : ''}> 連番の一番上もワイルドで埋めてよい</label>
         </div>
         <label>パスしたとき
@@ -32,7 +33,7 @@ export function rulesFieldset(r: RuleOptions): string {
             <option value="none" ${r.passDraw === 'none' ? 'selected' : ''}>引かない</option>
             <option value="swap" ${r.passDraw === 'swap' ? 'selected' : ''}>山札から1枚引いて1枚捨てる（試験用）</option>
           </select></label>
-        <label><input type="checkbox" name="takeField" ${r.takeField ? 'checked' : ''}> 場を上回って出したら、直前に場にあったカードを手札に加えてもよい<span class="muted">既定：加えてもよい</span></label>
+        <label><input type="checkbox" name="takeField" data-testid="rule-take-field" ${r.takeField ? 'checked' : ''}> 捨て札拾い（上回ったら直前の組を手札に加えられる）<span class="muted">既定：なし</span></label>
         <label>8切りつきの8（出すと場を流して続けて出せる）
           <select name="cut8">
             <option value="off" ${r.eightCutCard === 'off' ? 'selected' : ''}>なし（既定）</option>
@@ -55,6 +56,7 @@ export function readRules(fd: FormData): RuleOptions {
     rabbitEightCount: Number(fd.get('r8')),
     rabbitEightStraight: fd.get('r8straight') === 'on',
     rabbitEightWild: fd.get('r8wild') === 'on',
+    rabbitEightStraightWild: fd.get('r8straightWild') === 'on',
     rabbitEightWildTop: fd.get('r8wildTop') === 'on',
     passDraw: fd.get('passDraw'),
     takeField: fd.get('takeField') === 'on',

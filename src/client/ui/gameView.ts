@@ -232,8 +232,8 @@ function mySummary(): string {
 function summaryDialog(v: PlayerView, ui: UiState): string {
   const side = ui.summaryBack ? 'back' : 'front';
   return modal(
-    `<h2>サマリーカード <span class="muted">${ui.summaryBack ? `裏：手番でできること・ラビット8${eightCutCardId(v.options.eightCutCard) === null ? '' : '・8切りつきの8'}` : '表：特殊カードの4つの能力'}</span></h2>
-     <button class="card summary-big" data-act="summary-flip" data-testid="summary-big" data-side="${side}" title="クリックで裏返す">${summaryCardSvg(side)}</button>
+    `<h2>サマリーカード <span class="muted">${ui.summaryBack ? `裏：手番でできること・ラビット8${eightCutCardId(v.options.eightCutCard) === null ? '' : '・8切りつきの8'}${v.options.takeField ? '・捨て札拾い' : ''}` : '表：特殊カードの4つの能力'}</span></h2>
+     <button class="card summary-big" data-act="summary-flip" data-testid="summary-big" data-side="${side}" title="クリックで裏返す">${summaryCardSvg(side, { takeField: v.options.takeField })}</button>
      <div class="action-row"><button class="primary" data-act="summary-flip" data-testid="summary-flip">裏返す（${ui.summaryBack ? '表' : '裏'}を見る）</button><button data-act="close" data-testid="summary-close">閉じる</button></div>`,
     'summary-dialog',
   );
@@ -544,7 +544,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   root.innerHTML = `
   <div class="table ${v.revolution ? 'revolution' : ''}">
     <header class="topbar">
-      <div class="title">ラビットフェスタ <span class="muted">第${v.roundNo}ラウンド・${phaseLabel}</span></div>
+      <div class="title">ラビットフェスタ <span class="muted">第${v.roundNo}ラウンド・${phaseLabel}</span>${v.options.takeField ? ' <span class="tag rule-tag" data-testid="rule-tag-take-field" title="場を上回ったら、直前の組を手札に加えてもよい">捨て札拾いあり</span>' : ''}</div>
       <div class="contest-banner ${v.revolution ? 'rev-banner' : ''}" data-testid="${v.revolution ? 'rev-banner' : 'contest-banner'}">${contestName(v.revolution)} <small>${strongerWord(v.revolution)}ほど強い</small></div>
       ${
         online !== null

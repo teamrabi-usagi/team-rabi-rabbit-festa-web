@@ -41,10 +41,12 @@ export interface RuleOptions {
   readonly festaMaxField: 3 | 4;
   /** ラビット8に必要な枚数（同じ数字・連番）。 */
   readonly rabbitEightCount: number;
-  /** ラビット8で、同じ数字だけでなく連番（数字が1ずつ続く必要枚数）も認めるか。 */
+  /** ラビット8で、同じ数字だけでなく、手札ちょうど必要枚数の連番（数字が1ずつ続く）も認めるか。 */
   readonly rabbitEightStraight: boolean;
-  /** ラビット8で、手元の未使用の特殊カードをワイルドとして1枚分に数えるか。 */
+  /** ラビット8（同じ数字）で、手元の未使用の特殊カードをワイルドとして1枚分に数えるか。 */
   readonly rabbitEightWild: boolean;
+  /** ラビット8の連番で、手元の未使用の特殊カードをワイルドとして1枚分に数えるか（既定 false＝本物のカードだけ）。 */
+  readonly rabbitEightStraightWild: boolean;
   /** ラビット8の連番で、ワイルドが一番上の数字の代わりにもなれるか（false＝組と同じく一番上にはなれない）。 */
   readonly rabbitEightWildTop: boolean;
   /** パス後の引き方。 */
@@ -72,15 +74,16 @@ export const DEFAULT_RULES: RuleOptions = {
   specialInHand: false,
   festaMaxField: 3,
   rabbitEightCount: 8,
-  rabbitEightStraight: false,
+  rabbitEightStraight: true,
   rabbitEightWild: true,
+  rabbitEightStraightWild: false,
   rabbitEightWildTop: true,
   passDraw: 'forced',
   eightCutCard: 'off',
   allowedAbilities: ALL_ABILITIES,
   startingLives: 2,
   handSize: 8,
-  takeField: true,
+  takeField: false,
 };
 
 /** 席 playerIndex の人が特殊カードで選べる能力（playerAbilities の上書きを反映）。 */
@@ -101,6 +104,7 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   }
   if (typeof partial.rabbitEightStraight === 'boolean') r.rabbitEightStraight = partial.rabbitEightStraight;
   if (typeof partial.rabbitEightWild === 'boolean') r.rabbitEightWild = partial.rabbitEightWild;
+  if (typeof partial.rabbitEightStraightWild === 'boolean') r.rabbitEightStraightWild = partial.rabbitEightStraightWild;
   if (typeof partial.rabbitEightWildTop === 'boolean') r.rabbitEightWildTop = partial.rabbitEightWildTop;
   if (partial.passDraw === 'forced' || partial.passDraw === 'optional' || partial.passDraw === 'none' || partial.passDraw === 'swap') r.passDraw = partial.passDraw;
   if (partial.eightCutCard === 'weakest' || partial.eightCutCard === 'strongest' || partial.eightCutCard === 'off') r.eightCutCard = partial.eightCutCard;
