@@ -87,6 +87,24 @@ describe('オンライン対戦（Socket.IO）', () => {
     return c;
   }
 
+  /** 条件に合う room:state が来るまで待つ。 */
+  function waitRoom(c: Client, pred: (r: PublicRoomState) => boolean, ms = 5000): Promise<PublicRoomState> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        c.off('room:state', on);
+        reject(new Error('waitRoom timeout'));
+      }, ms);
+      const on = (r: PublicRoomState): void => {
+        if (pred(r)) {
+          clearTimeout(timer);
+          c.off('room:state', on);
+          resolve(r);
+        }
+      };
+      c.on('room:state', on);
+    });
+  }
+
   async function roomWith(names: string[]): Promise<{ cs: Client[]; joined: Joined[]; code: string }> {
     const host = await connect();
     host.emit('room:create', { name: names[0]! });
@@ -213,8 +231,10 @@ describe('オンライン対戦（Socket.IO）', () => {
     const fend = await waitState(friend, latest, (m) => m.view.phase === 'gameOver');
     expect(fend.view.loser).toBe(end.view.loser);
 
-    // もう一度（同じ席）
+    // もう一度（同じ席）。すぐ始め直せるのはホストだけ
     friend.emit('game:newGame');
+    expect((await once<{ code: string }>(friend, 'game:error')).code).toBe('NOT_HOST');
+    host.emit('game:newGame');
     const again = await waitState(host, latest, (m) => m.view.phase !== 'gameOver');
     expect(again.view.roundNo).toBe(1);
   }, 30_000);
@@ -234,4 +254,108 @@ describe('オンライン対戦（Socket.IO）', () => {
     await once(host, 'room:left');
     expect(registry.getGame(code)).toBeUndefined();
   });
+  it('部屋を出る：ホストが待合室で出ると次の人がホストになり、出た人の席の情報は使えなくなる。最後の1人が出ると部屋は消える', async () => {
+    const { cs, joined, code } = await roomWith(['ホスト', 'ともだち', 'みっつめ']);
+    const [host, friend] = cs as [Client, Client, Client];
+    const leftState = waitRoom(friend, (r) => r.players.length === 2);
+    host.emit('room:leave');
+    await once(host, 'room:left');
+    const st = await leftState;
+    expect(st.players.map((p) => p.name)).toEqual(['ともだち', 'みっつめ']);
+    expect(st.players[0]!.isHost).toBe(true);
+
+    // 出た人の席（合言葉＋トークン）はもう使えない。同じ socket で新しい部屋を作れる
+    const check = (c: Client, reconnectToken: string, at = code): Promise<boolean> =>
+      new Promise((resolve) => c.emit('room:check', { code: at, reconnectToken }, resolve));
+    expect(await check(host, joined[0]!.self.reconnectToken)).toBe(false);
+    expect(await check(host, joined[1]!.self.reconnectToken)).toBe(true);
+    host.emit('room:create', { name: 'ホスト' });
+    const fresh = await once<Joined>(host, 'room:joined');
+    expect(fresh.room.code).not.toBe(code);
+    expect(fresh.room.players[0]!.isHost).toBe(true);
+
+    // 新しいホストが設定を変えられる
+    friend.emit('room:settings', { settings: { seatCount: 5 } });
+    expect((await once<PublicRoomState>(friend, 'room:state')).settings.seatCount).toBe(5);
+  });
+
+  it('消えた部屋の席の情報は「使えない」と分かり、戻ろうとしても ROOM_NOT_FOUND（入り直さず、新しく作れる）', async () => {
+    const { cs, joined, code } = await roomWith(['ホスト']);
+    const [host] = cs as [Client];
+    host.emit('room:leave');
+    await once(host, 'room:left');
+    const x = await connect();
+    const valid = await new Promise<boolean>((resolve) => x.emit('room:check', { code, reconnectToken: joined[0]!.self.reconnectToken }, resolve));
+    expect(valid).toBe(false);
+    x.emit('room:reconnect', { code, reconnectToken: joined[0]!.self.reconnectToken });
+    expect((await once<{ code: string }>(x, 'room:error')).code).toBe('ROOM_NOT_FOUND');
+    // 失敗したあとでも、その socket で部屋を作れる（古い席に縛られない）
+    x.emit('room:create', { name: 'あたらしい' });
+    expect((await once<Joined>(x, 'room:joined')).room.status).toBe('lobby');
+  });
+
+  it('テーブルを作り直す：ホストはゲームの途中でも待合室に戻せて（全員にお知らせ）、ルール・人数を選び直して同じメンバーで始め直せる', async () => {
+    const { cs, code } = await roomWith(['ホスト', 'ともだち']);
+    const [host, friend] = cs as [Client, Client];
+    host.emit('room:settings', { settings: { seatCount: 3, turnTimeoutSec: 0 } });
+    await once(host, 'room:state');
+    host.emit('game:start');
+    await waitState(friend, latest, () => true);
+
+    // ホストでない人は作り直せない
+    friend.emit('game:backToLobby');
+    expect((await once<{ code: string }>(friend, 'game:error')).code).toBe('NOT_HOST');
+
+    const notice = once<{ message: string }>(friend, 'room:notice');
+    const lobby = once<PublicRoomState>(friend, 'room:state');
+    host.emit('game:backToLobby');
+    expect((await notice).message).toContain('作り直しました');
+    expect((await lobby).status).toBe('lobby');
+    expect(registry.getGame(code)).toBeUndefined();
+
+    // 待合室では新しい人も入れる。ホストが人数・ルールを選び直して始める
+    const late = await connect();
+    late.emit('room:join', { code, name: 'あとから' });
+    await once<Joined>(late, 'room:joined');
+    host.emit('room:settings', { settings: { seatCount: 4, turnTimeoutSec: 0, rules: { startingLives: 2 } } });
+    const st = await waitRoom(host, (r) => r.settings.seatCount === 4 && r.settings.rules.startingLives === 2);
+    expect(st.players.length).toBe(3);
+    latest.clear();
+    host.emit('game:start');
+    const m = await waitState(friend, latest, () => true);
+    expect(m.view.players.length).toBe(4);
+    expect(m.view.players.map((p) => p.isCpu)).toEqual([false, false, false, true]);
+    expect(m.view.options.startingLives).toBe(2);
+    expect(m.view.roundNo).toBe(1);
+  });
+
+  it('ゲーム終了後「同じメンバーでもう一度」：ホストが待合室に戻すと、同じ部屋・同じメンバーで設定を選び直して始められる', async () => {
+    const { cs, code } = await roomWith(['ホスト', 'ともだち']);
+    const [host, friend] = cs as [Client, Client];
+    host.emit('room:settings', { settings: { seatCount: 3, turnTimeoutSec: 0, rules: { startingLives: 1 } } });
+    await once(host, 'room:state');
+    for (const c of [host, friend]) {
+      c.on('game:state', (m) => {
+        const v = m.view;
+        if (v.turn === m.seat && (v.phase === 'build' || v.phase === 'play') && !v.players[m.seat]!.out) {
+          c.emit('game:action', { action: simpleAction(m) });
+        }
+      });
+    }
+    host.emit('game:start');
+    await waitState(host, latest, (m) => m.view.phase === 'gameOver', 20_000);
+    const notice = once<{ message: string }>(friend, 'room:notice');
+    const lobby = waitRoom(friend, (r) => r.status === 'lobby');
+    host.emit('game:backToLobby');
+    expect((await notice).message).toContain('次のゲーム');
+    const st = await lobby;
+    expect(st.code).toBe(code);
+    expect(st.players.map((p) => p.name)).toEqual(['ホスト', 'ともだち']);
+    host.emit('room:settings', { settings: { seatCount: 5, turnTimeoutSec: 0, rules: { startingLives: 1 } } });
+    await waitRoom(host, (r) => r.settings.seatCount === 5);
+    latest.clear();
+    host.emit('game:start');
+    const m = await waitState(friend, latest, () => true);
+    expect(m.view.players.length).toBe(5);
+  }, 30_000);
 });

@@ -890,7 +890,28 @@ a.button.big {
   margin: 8px 0;
 }
 .room-badge {
+  margin-left: auto;
   font-size: 0.9rem;
+}
+.topbar .top-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.topbar .speed + .top-actions,
+.room-badge + .top-actions {
+  margin-left: 4px;
+}
+.modal .sub-actions {
+  margin-top: 8px;
+  justify-content: flex-end;
+}
+.lobby-notice {
+  background: #fff3cd;
+  color: #5d4037;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
 }
 .room-badge b {
   font-size: 1.1rem;

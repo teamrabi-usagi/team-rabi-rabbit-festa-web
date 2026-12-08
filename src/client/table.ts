@@ -281,7 +281,16 @@ export function createTable(root: HTMLElement, src: TableSource, speed: Speed): 
         resetSelection();
         src.newGame();
         return;
+      case 'quit-open':
+        ui.dialog = 'quit';
+        render();
+        return;
+      case 'rebuild-open':
+        ui.dialog = 'rebuild';
+        render();
+        return;
       case 'to-lobby':
+        ui.dialog = null;
         src.toLobby?.();
         return;
       case 'to-start':

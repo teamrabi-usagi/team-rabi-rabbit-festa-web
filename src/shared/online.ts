@@ -104,6 +104,8 @@ export interface ServerToClientEvents {
   'game:state': (msg: OnlineGameMessage) => void;
   'game:error': (err: ErrorPayload) => void;
   'session:replaced': (payload: { message: string }) => void;
+  /** 部屋の全員へのお知らせ（ホストがテーブルを作り直した など）。 */
+  'room:notice': (payload: { message: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -111,10 +113,13 @@ export interface ClientToServerEvents {
   'room:join': (payload: { code: string; name: string }) => void;
   'room:reconnect': (payload: { code: string; reconnectToken: string }) => void;
   'room:leave': () => void;
+  /** 保存している席（合言葉＋トークン）がまだ使えるか（部屋が消えていれば false）。席には入らない。 */
+  'room:check': (payload: { code: string; reconnectToken: string }, ack: (valid: boolean) => void) => void;
   'room:settings': (payload: { settings: unknown }) => void;
   'game:start': () => void;
   'game:action': (payload: { action: Action }) => void;
   'game:nextRound': () => void;
   'game:newGame': () => void;
+  /** ホストだけ。ゲームを（途中でも）終えて待合室に戻し、設定を選び直す（テーブルを作り直す）。 */
   'game:backToLobby': () => void;
 }

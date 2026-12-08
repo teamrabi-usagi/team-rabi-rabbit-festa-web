@@ -108,6 +108,14 @@ export class RoomStore {
     return { ok: true, value: { room, player, rawReconnectToken: rawToken } };
   }
 
+  /** その合言葉の部屋に、このトークンの席がまだあるか（席には入らない）。 */
+  hasSeat(rawCode: unknown, rawToken: unknown): boolean {
+    const room = this.rooms.get(normalizeCode(rawCode));
+    if (room === undefined || typeof rawToken !== 'string' || rawToken.length === 0) return false;
+    const hash = hashReconnectToken(rawToken);
+    return room.players.some((p) => p.reconnectTokenHash === hash);
+  }
+
   getRoom(code: string): Room | undefined {
     return this.rooms.get(normalizeCode(code));
   }

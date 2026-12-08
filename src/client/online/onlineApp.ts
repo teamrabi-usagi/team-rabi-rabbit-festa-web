@@ -28,6 +28,10 @@ export function startOnlineApp(root: HTMLElement, initialCode: string): void {
   let entryCode = initialCode.toUpperCase();
   /** 自分で部屋を出た・別のタブに席を渡した（自動で入り直さない）。 */
   let stopped = false;
+  /** 待合室に出すお知らせ（ホストがテーブルを作り直した など）。 */
+  let notice: string | null = null;
+  /** この端末の席が使えるか確かめた結果（合言葉＋トークン → 使える）。 */
+  const checked = new Map<string, boolean>();
 
   // デバッグ・確認用（Playwright などから読む。自分に見える情報だけ）
   (window as unknown as { __rabbitOnline?: unknown }).__rabbitOnline = {
@@ -54,7 +58,23 @@ export function startOnlineApp(root: HTMLElement, initialCode: string): void {
   function showEntry(): void {
     dropTable();
     const device = loadDeviceSession();
-    const resumable = device !== null && (entryCode === '' || entryCode === device.code) ? device : null;
+    let resumable = device !== null && (entryCode === '' || entryCode === device.code) ? device : null;
+    if (resumable !== null) {
+      const key = `${resumable.code}:${resumable.reconnectToken}`;
+      const known = checked.get(key);
+      if (known === undefined) {
+        // 部屋がもう消えていないか、サーバーに確かめてから「前の席に戻る」を出す
+        const r = resumable;
+        socket.emit('room:check', { code: r.code, reconnectToken: r.reconnectToken }, (valid) => {
+          checked.set(key, valid);
+          if (!valid) forgetStaleSeat(r.code);
+          if (self === null && !stopped) showEntry();
+        });
+        resumable = null;
+      } else if (!known) {
+        resumable = null;
+      }
+    }
     renderEntry(
       root,
       {
@@ -82,6 +102,13 @@ export function startOnlineApp(root: HTMLElement, initialCode: string): void {
               },
       },
     );
+  }
+
+  /** 保存していた席の部屋が消えていた：席の情報を捨てて、入口（新しく作る・合言葉で入る）に戻す。 */
+  function forgetStaleSeat(code: string): void {
+    clearSession();
+    if (entryCode === code) entryCode = '';
+    setUrl(null);
   }
 
   function remember(name: string): void {
@@ -146,7 +173,7 @@ export function startOnlineApp(root: HTMLElement, initialCode: string): void {
     if (room.status === 'lobby') {
       msg = null;
       dropTable();
-      renderLobby(root, room, self.playerId, {
+      renderLobby(root, room, self.playerId, notice, {
         onSettings: (settings) => socket.emit('room:settings', { settings }),
         onStart: () => socket.emit('game:start'),
         onLeave: () => leave(),
@@ -192,8 +219,14 @@ export function startOnlineApp(root: HTMLElement, initialCode: string): void {
   });
 
   socket.on('room:state', (next) => {
+    if (room !== null && room.status === 'lobby' && next.status === 'playing') notice = null;
     room = next;
     render();
+  });
+
+  socket.on('room:notice', (payload) => {
+    notice = payload.message;
+    if (table !== null) table.setFlash(payload.message);
   });
 
   socket.on('game:state', (next) => {
@@ -225,7 +258,14 @@ export function startOnlineApp(root: HTMLElement, initialCode: string): void {
   socket.on('room:error', (err) => {
     if (self === null) {
       // 入る・戻るのに失敗した：保存した席は使えないので消して、入口へ
-      if (err.code === 'ROOM_NOT_FOUND' || err.code === 'INVALID_TOKEN') clearSession();
+      if (err.code === 'ROOM_NOT_FOUND' || err.code === 'INVALID_TOKEN') {
+        const stale = loadTabSession() ?? loadDeviceSession();
+        forgetStaleSeat(stale?.code ?? entryCode);
+        entryCode = '';
+        entryError = `${err.message}。新しく部屋を作るか、合言葉で入ってください。`;
+        showEntry();
+        return;
+      }
       entryError = err.message;
       showEntry();
     } else {

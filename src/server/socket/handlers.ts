@@ -125,6 +125,10 @@ export function registerSocketHandlers(io: AppServer, store: RoomStore, opts: Ha
     });
   }
 
+  function isHostOf(room: Room, playerId: string): boolean {
+    return room.players.some((p) => p.id === playerId && p.isHost);
+  }
+
   function report(socket: AppSocket, r: { ok: true } | { ok: false; code: string; message: string }): void {
     if (!r.ok) socket.emit('game:error', { code: r.code, message: r.message });
   }
@@ -144,6 +148,11 @@ export function registerSocketHandlers(io: AppServer, store: RoomStore, opts: Ha
     socket.on('room:reconnect', (payload) => {
       if (store.isSocketBound(socket.id)) return void socket.emit('room:error', ALREADY_IN_ROOM);
       handleEntry(socket, store.reconnect(payload?.code, payload?.reconnectToken));
+    });
+
+    socket.on('room:check', (payload, ack) => {
+      if (typeof ack !== 'function') return;
+      ack(store.hasSeat(payload?.code, payload?.reconnectToken));
     });
 
     socket.on('room:leave', () => {
@@ -206,7 +215,8 @@ export function registerSocketHandlers(io: AppServer, store: RoomStore, opts: Ha
     });
 
     socket.on('game:newGame', () => {
-      withGame(socket, (game, _room, playerId) => {
+      withGame(socket, (game, room, playerId) => {
+        if (!isHostOf(room, playerId)) return void socket.emit('game:error', { code: 'NOT_HOST', message: 'もう一度始められるのはホストだけです' });
         if (game.state.phase !== 'gameOver') return;
         report(socket, game.newGame(playerId));
       });
@@ -214,13 +224,17 @@ export function registerSocketHandlers(io: AppServer, store: RoomStore, opts: Ha
 
     socket.on('game:backToLobby', () => {
       withRoom(socket, (room, _id, isHost) => {
-        if (!isHost) return void socket.emit('game:error', { code: 'NOT_HOST', message: '部屋の設定に戻れるのはホストだけです' });
+        if (!isHost) return void socket.emit('game:error', { code: 'NOT_HOST', message: 'テーブルを作り直せるのはホストだけです' });
+        if (room.status === 'lobby') return;
+        // ゲームの途中でも終えて待合室へ（ホストが設定を選び直して、同じメンバーで始め直す）
         const game = games.get(room.code);
-        if (game !== undefined && game.state.phase !== 'gameOver') {
-          return void socket.emit('game:error', { code: 'INVALID_PHASE', message: 'ゲームの途中では戻れません' });
-        }
+        const midGame = game !== undefined && game.state.phase !== 'gameOver';
         endGame(room);
         room.status = 'lobby';
+        const host = room.players.find((p) => p.isHost)?.name ?? 'ホスト';
+        io.to(room.code).emit('room:notice', {
+          message: midGame ? `${host}さんがテーブルを作り直しました。いまのゲームは終わりです。` : `${host}さんが次のゲームの設定を選んでいます。`,
+        });
         broadcastRoom(room);
       });
     });

@@ -13,7 +13,8 @@ import type { FieldState, LogEntry } from '../../shared/game/state.js';
 import { cardBackSvg, cardFaceSvg, directionCardSvg, directionSide, specialCardSvg, summaryCardSvg, wildFaceSvg } from './cardArt.js';
 import type { Speed } from './settings.js';
 
-export type Dialog = null | 'special' | 'pass' | 'summary';
+/** quit＝やめる（オフラインは開始画面へ・オンラインは部屋を出る）の確認、rebuild＝テーブルを作り直す（ホスト）の確認。 */
+export type Dialog = null | 'special' | 'pass' | 'summary' | 'quit' | 'rebuild';
 
 /** オンライン対戦のときだけ渡す、部屋と席の情報。 */
 export interface OnlineInfo {
@@ -499,8 +500,34 @@ function roundResultDialog(v: PlayerView): string {
      ${livesTable(v)}
      <p class="muted">次のラウンドは ${loser ? esc(loser.name) : ''} が親です。</p>
      <div class="action-row"><button class="primary" data-act="next-round" data-testid="next-round">次のラウンドへ</button></div>
-     ${online !== null ? '<p class="muted">だれか1人が押すと、全員の次のラウンドが始まります。</p>' : ''}`,
+     ${online !== null ? '<p class="muted">だれか1人が押すと、全員の次のラウンドが始まります。</p>' : ''}
+     <div class="action-row sub-actions">${quitButtons()}</div>`,
     'round-dialog',
+  );
+}
+
+/** ゲームの途中でやめる・作り直すボタン（上のバーとラウンド結果に出す）。 */
+function quitButtons(): string {
+  if (online === null) return '<button class="mini" data-act="quit-open" data-testid="quit-open">やめて開始画面へ</button>';
+  return `${online.isHost ? '<button class="mini" data-act="rebuild-open" data-testid="rebuild-open">テーブルを作り直す</button>' : ''}<button class="mini" data-act="quit-open" data-testid="quit-open">部屋を出る</button>`;
+}
+
+function quitDialog(): string {
+  const body =
+    online === null
+      ? `<h2>ゲームをやめますか？</h2><p>このゲームは終わりです。開始画面で設定を選び直して、もう一度始められます。</p>
+         <div class="action-row"><button class="primary" data-act="to-start" data-testid="quit-confirm">やめて開始画面へ</button><button data-act="close">続ける</button></div>`
+      : `<h2>部屋を出ますか？</h2><p>あなたの席はこのゲームの終わりまでCPUが受け持ちます。${online.isHost ? 'ホストは次の人に代わります。' : ''}出たあとは、新しく部屋を作ったり、ほかの部屋に入ったりできます。</p>
+         <div class="action-row"><button class="primary" data-act="to-start" data-testid="quit-confirm">部屋を出る</button><button data-act="close">続ける</button></div>`;
+  return modal(body, 'confirm-dialog');
+}
+
+function rebuildDialog(): string {
+  return modal(
+    `<h2>テーブルを作り直しますか？</h2><p>いまのゲームを終えて、全員を待合室に戻します。ルールや人数を選び直して、同じメンバーで始め直せます。</p>
+     <p class="muted">ほかの人の画面にも「テーブルを作り直しました」と出ます。</p>
+     <div class="action-row"><button class="primary" data-act="to-lobby" data-testid="rebuild-confirm">作り直す</button><button data-act="close">続ける</button></div>`,
+    'confirm-dialog',
   );
 }
 
@@ -519,8 +546,10 @@ function gameOverDialog(v: PlayerView): string {
       <p class="muted">全${v.roundNo}ラウンド</p>
       ${
         online === null
-          ? '<div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じ設定でもう一度</button><button data-act="to-start">開始画面へ</button></div>'
-          : `<div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じメンバーでもう一度</button>${online.isHost ? '<button data-act="to-lobby" data-testid="to-lobby">部屋の設定に戻る</button>' : ''}<button data-act="to-start" data-testid="leave-room">部屋を出る</button></div>`
+          ? '<div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じ設定でもう一度</button><button data-act="to-start" data-testid="to-start">開始画面へ</button></div>'
+          : online.isHost
+            ? `<div class="action-row"><button class="primary" data-act="to-lobby" data-testid="play-again">同じメンバーでもう一度（設定を選び直す）</button><button data-act="new-game" data-testid="new-game">同じ設定ですぐ始める</button><button data-act="to-start" data-testid="leave-room">部屋を出る</button></div>`
+            : `<p class="muted" data-testid="wait-host">ホストが「同じメンバーでもう一度」を押すと、この部屋のまま次のゲームの準備に移ります。</p><div class="action-row"><button data-act="to-start" data-testid="leave-room">部屋を出る</button></div>`
       }
     </div>`,
     'gameover-dialog',
@@ -534,7 +563,9 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   const phaseLabel = v.phase === 'build' ? '手札構築フェーズ' : v.phase === 'play' ? '大富豪フェーズ' : v.phase === 'roundEnd' ? 'ラウンド終了' : 'ゲーム終了';
   const controls = v.phase === 'build' ? buildControls(v, ui, c) : v.phase === 'play' ? playControls(v, ui, c) : '';
   let dialog = '';
-  if (pendingRabbitEight(v, ui)) dialog = rabbitEightDialog(v);
+  if (ui.dialog === 'quit' && v.phase !== 'gameOver') dialog = quitDialog();
+  else if (ui.dialog === 'rebuild' && online?.isHost === true && v.phase !== 'gameOver') dialog = rebuildDialog();
+  else if (pendingRabbitEight(v, ui)) dialog = rabbitEightDialog(v);
   else if (v.phase === 'roundEnd') dialog = roundResultDialog(v);
   else if (v.phase === 'gameOver') dialog = gameOverDialog(v);
   else if (ui.dialog === 'special') dialog = specialDialog(v, c);
@@ -548,11 +579,11 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
       <div class="contest-banner ${v.revolution ? 'rev-banner' : ''}" data-testid="${v.revolution ? 'rev-banner' : 'contest-banner'}">${contestName(v.revolution)} <small>${strongerWord(v.revolution)}ほど強い</small></div>
       ${
         online !== null
-          ? `<div class="room-badge" data-testid="room-badge">オンライン対戦・合言葉 <b>${esc(online.code)}</b></div>`
+          ? `<div class="room-badge" data-testid="room-badge">オンライン対戦・合言葉 <b>${esc(online.code)}</b></div><div class="top-actions">${quitButtons()}</div>`
           : `<div class="speed">CPUの速さ：
         ${(['slow', 'normal', 'fast'] as const).map((s) => `<button class="mini ${ui.speed === s ? 'on' : ''}" data-act="speed" data-speed="${s}">${s === 'slow' ? 'ゆっくり' : s === 'normal' ? 'ふつう' : 'はやい'}</button>`).join('')}
         <button class="mini" data-act="skip" ${c.myTurn ? 'disabled' : ''} title="自分の番までCPUを一気に進める">⏩ スキップ</button>
-      </div>`
+      </div><div class="top-actions">${quitButtons()}</div>`
       }
     </header>
     <section class="opponents">${opps.map((p) => opponent(v, p)).join('')}</section>

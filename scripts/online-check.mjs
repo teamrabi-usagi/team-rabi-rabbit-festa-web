@@ -166,7 +166,7 @@ for (;;) {
   if (!didA && !didB) await A.page.waitForTimeout(150);
 }
 await A.page.waitForSelector('[data-testid=new-game]');
-await B.page.waitForSelector('[data-testid=new-game]');
+await B.page.waitForSelector('[data-testid=leave-room]');
 await shot(A, '10-gameover-host');
 await shot(B, '11-gameover-guest');
 

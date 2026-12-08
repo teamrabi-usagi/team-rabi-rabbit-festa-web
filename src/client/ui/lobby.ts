@@ -128,7 +128,7 @@ function hostSettingsForm(room: PublicRoomState): string {
 /**
  * 待合室。ホストの設定フォームは、ホストが入力している途中で消えないよう、初めの1回だけ作る。
  */
-export function renderLobby(root: HTMLElement, room: PublicRoomState, selfId: string, h: LobbyHandlers): void {
+export function renderLobby(root: HTMLElement, room: PublicRoomState, selfId: string, notice: string | null, h: LobbyHandlers): void {
   const me = room.players.find((p) => p.id === selfId);
   const isHost = me?.isHost ?? false;
   const url = `${location.origin}${location.pathname}?room=${room.code}`;
@@ -137,6 +137,7 @@ export function renderLobby(root: HTMLElement, room: PublicRoomState, selfId: st
     root.innerHTML = `
     <div class="start" id="lobby" data-host="${isHost}">
       <h1>ラビットフェスタ <small>オンライン対戦・部屋</small></h1>
+      <div id="lobby-notice"></div>
       <div class="lobby-panel">
         <h2>合言葉</h2>
         <div class="lobby-code" data-testid="room-code">${esc(room.code)}</div>
@@ -167,6 +168,7 @@ export function renderLobby(root: HTMLElement, room: PublicRoomState, selfId: st
       form.addEventListener('submit', (ev) => ev.preventDefault());
     }
   }
+  (root.querySelector('#lobby-notice') as HTMLElement).innerHTML = notice !== null ? `<div class="lobby-notice" data-testid="lobby-notice">${esc(notice)}</div>` : '';
   (root.querySelector('#lobby-members') as HTMLElement).innerHTML = membersHtml(room, selfId);
   if (isHost) {
     // 人が増えて選べなくなった人数を消す
