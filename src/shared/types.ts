@@ -31,9 +31,6 @@ export type EightCutRule = 'weakest' | 'strongest' | 'off';
  */
 export type DeckLayout = 'small-strong' | 'rare-strong' | 'count-equals-number';
 
-/** 革命中のフェスタ（通常・オーバー）の向き。'reverse'＝ふだんと逆（革命中に強くなる向きに足す）／'normal'＝ふだんと同じ向き。 */
-export type FestaRevolutionRule = 'reverse' | 'normal';
-
 /**
  * 【オプション】のルール設定値（1か所にまとめる）。既定値は docs/rules-v3.md の太字。
  */
@@ -42,8 +39,6 @@ export interface RuleOptions {
   readonly specialInHand: boolean;
   /** フェスタで足せる場の最大枚数（3＝3枚の場には足せない）。オーバーフェスタには関係しない。 */
   readonly festaMaxField: 3 | 4;
-  /** 革命中にフェスタで足す向き。 */
-  readonly festaRevolution: FestaRevolutionRule;
   /** ラビット8に必要な枚数（同じ数字・連番）。 */
   readonly rabbitEightCount: number;
   /** ラビット8で、同じ数字だけでなく連番（数字が1ずつ続く必要枚数）も認めるか。 */
@@ -76,7 +71,6 @@ export interface RuleOptions {
 export const DEFAULT_RULES: RuleOptions = {
   specialInHand: false,
   festaMaxField: 3,
-  festaRevolution: 'reverse',
   rabbitEightCount: 8,
   rabbitEightStraight: false,
   rabbitEightWild: true,
@@ -102,7 +96,6 @@ export function normalizeRules(partial: Partial<Record<keyof RuleOptions, unknow
   const r: { -readonly [K in keyof RuleOptions]: RuleOptions[K] } = { ...DEFAULT_RULES };
   if (typeof partial.specialInHand === 'boolean') r.specialInHand = partial.specialInHand;
   if (partial.festaMaxField === 3 || partial.festaMaxField === 4) r.festaMaxField = partial.festaMaxField;
-  if (partial.festaRevolution === 'reverse' || partial.festaRevolution === 'normal') r.festaRevolution = partial.festaRevolution;
   if (typeof partial.rabbitEightCount === 'number' && Number.isInteger(partial.rabbitEightCount) && partial.rabbitEightCount >= 4 && partial.rabbitEightCount <= 12) {
     r.rabbitEightCount = partial.rabbitEightCount;
   }

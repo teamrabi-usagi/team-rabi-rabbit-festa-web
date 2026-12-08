@@ -348,38 +348,35 @@ function abilityHelp(a: Ability, v: PlayerView): string {
         ? '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番強い数字（一番上の数字）の代わりにはなれない（階段の一番上には置けない・1枚だけでは出せない）。'
         : '組（階段・同じ数字）の一部として、ほかのカードの代わりになる。一番強い数字（一番小さい数字）の代わりにはなれない（階段の一番小さい数字には置けない・1枚だけでは出せない）。';
     case 'overFesta':
-      return overFestaHelp(v);
+      return overFestaHelp();
   }
 }
 
-/** オーバーフェスタの説明（今の足す向き。革命中の逆向き festaRevolution='reverse' を含む）。 */
-function overFestaHelp(v: PlayerView): string {
-  const reversed = v.revolution && v.options.festaRevolution === 'reverse';
-  // ★が小さくなる向きに足すか（engine の festaDown と同じ）
-  const down = bigStarStrong(false) === reversed;
-  const dir = down
-    ? '1枚出し・階段の場には一番小さい数字の次（1小さい数字）から下へ連番、1枚出し・同じ数字の場には★が場の強さより小さい同じ数字'
-    : '1枚出し・階段の場には一番大きい数字の次（1大きい数字）から上へ連番、1枚出し・同じ数字の場には★が場の強さより大きい同じ数字';
-  const strength = bigStarStrong(false) ? '強さは足したカードを含めた★の最大' : '強さは足したカードを含めた★の最小';
-  return `場の枚数の上限（3枚）を超えて何枚でも足す。${reversed ? '革命中は逆向き' : '場を強くする向きだけ'}：${dir}。${strength}${reversed ? '（革命中の逆向きでは変わらない）' : ''}。これで上がってもよい。`;
+/** オーバーフェスタの説明。足す向きはどちらでもよい（場が強くならなくてもよい）。 */
+function overFestaHelp(): string {
+  const strength = bigStarStrong(false) ? '強さは足したカードを含めた組の強さ（★の最大）' : '強さは足したカードを含めた組の強さ（★の最小）';
+  return `場の枚数の上限（3枚）を超えて何枚でも足す。1枚出し・階段の場には一番上の次の数字から上へ、または一番下の前の数字から下へ連番（一度に片側へ）、1枚出し・同じ数字の場には同じ数字（★に関係なく）。場が強くならなくても足してよい。${strength}。これで上がってもよい。`;
 }
 
 const ABILITY_ICON: Readonly<Record<Ability, string>> = { kiri: '✂8', revolution: '⟲', wild: '？', overFesta: '+∞' };
 
-/** オーバーフェスタ：足し方（連番・同じ数字）と枚数ごとのボタン。 */
+/** オーバーフェスタ：足し方（上側の連番・下側の連番・同じ数字）と枚数ごとのボタン。 */
 function overFestaChoices(v: PlayerView, of: OverFestaOptions): string {
   const f = v.field;
   if (f === null || f.low === null || f.top === null) return '';
   const low = f.low;
   const top = f.top;
-  const run = of.run
-    .map((_, i) => {
-      const n = i + 1;
-      const nums = of.runUp ? `${top + 1}${n > 1 ? `〜${top + n}` : ''}` : `${low - 1}${n > 1 ? `〜${low - n}` : ''}`;
-      const range = of.runUp ? `${low}〜${top + n}` : `${low - n}〜${top}`;
-      return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="run" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-run-${n}">連番${n}枚（${nums}）→ ${range}の階段${f.size + n}枚</button>`;
-    })
-    .join('');
+  const runButtons = (list: readonly CardId[], up: boolean): string =>
+    list
+      .map((_, i) => {
+        const n = i + 1;
+        const nums = up ? `${top + 1}${n > 1 ? `〜${top + n}` : ''}` : `${low - 1}${n > 1 ? `〜${low - n}` : ''}`;
+        const range = up ? `${low}〜${top + n}` : `${low - n}〜${top}`;
+        const star = comboStrength([f.strength, ...list.slice(0, n).map(cardStar)]);
+        const from = up ? 'up' : 'down';
+        return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="${from}" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-${from}-${n}">連番${n}枚（${nums}）→ ${range}の階段${f.size + n}枚・★${star}</button>`;
+      })
+      .join('');
   const same = of.same
     .map((_, i) => {
       const n = i + 1;
@@ -387,7 +384,7 @@ function overFestaChoices(v: PlayerView, of: OverFestaOptions): string {
       return `<button class="primary mini" data-act="ability" data-ability="overFesta" data-from="same" data-n="${n}" data-result="${f.size + n}" data-testid="over-festa-same-${n}">同じ数字${n}枚（${low}）→ ${low}が${f.size + n}枚・★${star}</button>`;
     })
     .join('');
-  return run + same;
+  return runButtons(of.runUp, true) + runButtons(of.runDown, false) + same;
 }
 
 function specialDialog(v: PlayerView, c: Controls): string {

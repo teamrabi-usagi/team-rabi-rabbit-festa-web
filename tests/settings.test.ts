@@ -25,9 +25,10 @@ describe('URLの設定', () => {
     expect(s.rules).toEqual(DEFAULT_RULES);
   });
 
-  it('ラビット8と革命中のフェスタの向きもURLで切り替えられる', () => {
+  it('ラビット8もURLで切り替えられる。なくした festaRev は無視する', () => {
     const s = settingsFromQuery('?r8=7&r8straight=1&r8wild=0&r8wildTop=0&festaRev=normal');
-    expect(s.rules).toMatchObject({ rabbitEightCount: 7, rabbitEightStraight: true, rabbitEightWild: false, rabbitEightWildTop: false, festaRevolution: 'normal' });
+    expect(s.rules).toMatchObject({ rabbitEightCount: 7, rabbitEightStraight: true, rabbitEightWild: false, rabbitEightWildTop: false });
+    expect(s.rules).not.toHaveProperty('festaRevolution');
     expect(settingsFromQuery(`?${settingsToQuery(s)}`)).toEqual(s);
   });
 

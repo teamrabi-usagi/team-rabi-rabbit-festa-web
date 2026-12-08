@@ -43,7 +43,7 @@ GOTOJAIL! と同じ「1 Web Service」構成（Express + Socket.IO が dist/clie
 - `cut8` は8切りつきの8：`off`（既定・なし）／`weakest`（8の中でふだん一番弱い★36）／`strongest`（一番強い★29）。選んだカードを含む組を出すと、場を流して続けて出せる。カード一覧（`?gallery=1&cut8=weakest` など）・カードの印・サマリーカードの裏の項目は、選んだときだけ出る。
 - `takeField=0` で「場を上回って出したら、直前に場にあったカードを手札に加えてもよい」をなくす（既定は加えてもよい）。
 - 捨て札の山は1つ（「除外」はない）。空から始まり、手札構築で捨てたカードと、場が流れたときの場のカード（出した順・最後に出したカードが一番上）が入る。山札にリシャッフルして戻すことはなく、だれも捨て札の山からは引かない。
-- `festaRev` は革命中のフェスタの向き：`reverse`（既定・逆向き：大きいうさぎコンテストで強くなる向き＝階段は数字の大きい側、同じ数字は★がより大きいカード）／`normal`（ふだんと同じ向き＝数字の小さい側・★がより小さいカード）。
+- フェスタ・オーバーフェスタは、場が強くならなくても足してよい：連番は場の一番上の次か一番下の前のどちらへも、同じ数字は★に関係なく足せる。場の強さは足したカードを含めた組の強さで計算し直す（革命中も同じ。前の `festaRev` の設定はなくした）。
 - ラビット8の設定：`r8`（必要な枚数・既定8）／`r8wild=0`（特殊カードをワイルドとして数えない）／`r8straight=1`（連番でもよい）／`r8wildTop=0`（連番の一番強い数字をワイルドで埋めない）。8枚以上ある数字は8〜12（7は特殊カードをワイルドとして数えたときだけ）。
 - カード一覧（デザイン確認）：`/?gallery=1`。通常カードの上端と下端の真ん中の●の数は、その数字のカードの枚数（0と1は1個 … 12は12個）。一番強い0は金の枠と後光・王冠のうさぎ。強さの向きカード（表・裏）とサマリーカードも並ぶ。
 
@@ -52,7 +52,7 @@ GOTOJAIL! と同じ「1 Web Service」構成（Express + Socket.IO が dist/clie
 gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest + Express + Socket.IO。tsconfig は strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes、ESM で相対 import は `.js` 付き）。
 
 - カード構成は `RuleOptions.deckLayout`（シミュレーション用。画面・URLからは指定しない）。既定 `small-strong`：数字0〜12・枚数＝数字・ふだん★が小さいほど強い。カードIDは数字の昇順（同じ数字は★の小さい順）で、★ = ID。オプションの `count-equals-number`（同じカードで★が大きいほど強い）と `rare-strong`（2026-12-07 までの既定：数字1〜13・★1〜★79・★が大きいほど強い）も残してある。
-- 強さの向きは `rules/cards.ts` の `bigStarStrong(revolution)`（今の向きで★が大きいほど強いか）・`comboStrength`（組の強さ＝ふだん一番強いカードの★）・`contestName(revolution)`（「小さいうさぎコンテスト！」「大きいうさぎコンテスト！」）にまとめてあり、組の比べ方・フェスタの向き（`engine.ts` の `festaDown`）・ワイルドの位置・CPU の評価はこれを使う。
+- 強さの向きは `rules/cards.ts` の `bigStarStrong(revolution)`（今の向きで★が大きいほど強いか）・`comboStrength`（組の強さ＝ふだん一番強いカードの★）・`contestName(revolution)`（「小さいうさぎコンテスト！」「大きいうさぎコンテスト！」）にまとめてあり、組の比べ方・ワイルドの位置・CPU の評価はこれを使う。
 - `src/shared/` … ルールエンジン（純粋ロジック。DOM 非依存。乱数は引数で差し替え）
   - `types.ts` … ルール設定値 `RuleOptions`（既定値 `DEFAULT_RULES` は文書の太字）
   - `rules/cards.ts`（カードと★）、`rules/combos.ts`（組の判定・強さ比較）、`rules/rng.ts`

@@ -441,17 +441,17 @@ function decidePlay(state: GameState, p: PlayerState, rng: Rng): Action {
     }
   }
   // フェスタ
-  // フェスタ：足せるカード（連番・同じ数字。場を強くする向きだけ）をそれぞれ評価する
+  // フェスタ：足せるカード（上下どちらかの連番・同じ数字。場が強くならなくてもよい）をそれぞれ評価する
   for (const card of nat) {
     if (canFesta(state, p.index, card)) {
       cand.push({ action: { type: 'festa', card }, g: hv(without(h, [card]), rev, A) - V0 });
     }
   }
   if (hasSP) {
-    // オーバーフェスタ：連番・同じ数字それぞれ、足す枚数（先頭から k 枚）ごとに評価する。
+    // オーバーフェスタ：上側の連番・下側の連番・同じ数字それぞれ、足す枚数（先頭から k 枚）ごとに評価する。
     const of = overFestaOptions(state, p);
     if (of !== null) {
-      for (const list of [of.run, of.same]) {
+      for (const list of [of.runUp, of.runDown, of.same]) {
         for (let k = 1; k <= list.length; k++) {
           const add = list.slice(0, k);
           cand.push({ action: { type: 'special', ability: 'overFesta', cards: add }, g: hv(without(h, [SP, ...add]), rev, A) - V0 });

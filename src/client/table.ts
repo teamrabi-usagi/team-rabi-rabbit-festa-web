@@ -225,9 +225,9 @@ export function createTable(root: HTMLElement, src: TableSource, speed: Speed): 
         } else if (a === 'revolution') {
           send({ type: 'special', ability: a });
         } else if (a === 'overFesta') {
-          // data-from＝連番（run）か同じ数字（same）、data-n＝足す枚数（先頭から n 枚）
+          // data-from＝上側の連番（up）・下側の連番（down）・同じ数字（same）、data-n＝足す枚数（先頭から n 枚）
           const of = controls().overFesta;
-          const list = of === null ? [] : el.dataset.from === 'same' ? of.same : of.run;
+          const list = of === null ? [] : el.dataset.from === 'same' ? of.same : el.dataset.from === 'down' ? of.runDown : of.runUp;
           const n = Number(el.dataset.n);
           if (Number.isInteger(n) && n >= 1 && n <= list.length) {
             send({ type: 'special', ability: 'overFesta', cards: list.slice(0, n) });

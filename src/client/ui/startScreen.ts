@@ -19,8 +19,6 @@ export function rulesFieldset(r: RuleOptions): string {
         <label><input type="checkbox" name="specialInHand" ${r.specialInHand ? 'checked' : ''}> 特殊カードを手札に数える（出し切らないと上がれない）<span class="muted">既定：数えない</span></label>
         <label>フェスタで足せる場の最大枚数
           <select name="festaMax"><option value="3" ${r.festaMaxField === 3 ? 'selected' : ''}>3枚（既定）</option><option value="4" ${r.festaMaxField === 4 ? 'selected' : ''}>4枚（3枚の場にも足せる）</option></select></label>
-        <label>革命中のフェスタの向き
-          <select name="festaRev"><option value="reverse" ${r.festaRevolution === 'reverse' ? 'selected' : ''}>逆にする（大きいうさぎコンテストで強くなる向き：階段は数字の大きい側・同じ数字は★がより大きいカード。既定）</option><option value="normal" ${r.festaRevolution === 'normal' ? 'selected' : ''}>ふだんと同じ（数字の小さい側・★がより小さいカード）</option></select></label>
         <div class="radio-row">ラビット8（そろったらいつでも宣言して上がれる）：
           <label>必要な枚数 <input type="number" name="r8" min="4" max="12" value="${r.rabbitEightCount}"></label>
           <label><input type="checkbox" name="r8straight" ${r.rabbitEightStraight ? 'checked' : ''}> 連番でもよい<span class="muted">既定：同じ数字だけ</span></label>
@@ -54,7 +52,6 @@ export function readRules(fd: FormData): RuleOptions {
   return normalizeRules({
     specialInHand: fd.get('specialInHand') === 'on',
     festaMaxField: Number(fd.get('festaMax')),
-    festaRevolution: fd.get('festaRev'),
     rabbitEightCount: Number(fd.get('r8')),
     rabbitEightStraight: fd.get('r8straight') === 'on',
     rabbitEightWild: fd.get('r8wild') === 'on',

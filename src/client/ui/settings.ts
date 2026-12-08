@@ -36,8 +36,6 @@ export function settingsFromQuery(query: string): AppSettings {
   if (sih !== null) partial.specialInHand = sih === '1' || sih === 'true';
   const fm = q.get('festaMax');
   if (fm !== null) partial.festaMaxField = Number(fm);
-  const fr = q.get('festaRev');
-  if (fr !== null) partial.festaRevolution = fr;
   const r8 = q.get('r8');
   if (r8 !== null) partial.rabbitEightCount = Number(r8);
   for (const [key, opt] of [['r8straight', 'rabbitEightStraight'], ['r8wild', 'rabbitEightWild'], ['r8wildTop', 'rabbitEightWildTop'], ['takeField', 'takeField']] as const) {
@@ -72,7 +70,6 @@ export function settingsToQuery(s: AppSettings): string {
   const r = s.rules;
   if (r.specialInHand !== DEFAULT_RULES.specialInHand) q.set('specialInHand', r.specialInHand ? '1' : '0');
   if (r.festaMaxField !== DEFAULT_RULES.festaMaxField) q.set('festaMax', String(r.festaMaxField));
-  if (r.festaRevolution !== DEFAULT_RULES.festaRevolution) q.set('festaRev', r.festaRevolution);
   if (r.rabbitEightCount !== DEFAULT_RULES.rabbitEightCount) q.set('r8', String(r.rabbitEightCount));
   if (r.rabbitEightStraight !== DEFAULT_RULES.rabbitEightStraight) q.set('r8straight', r.rabbitEightStraight ? '1' : '0');
   if (r.rabbitEightWild !== DEFAULT_RULES.rabbitEightWild) q.set('r8wild', r.rabbitEightWild ? '1' : '0');

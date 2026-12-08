@@ -505,7 +505,7 @@ export function summaryCardSvg(side: SummarySide): string {
       ${summaryRow(20, 22, iconKiri(12.5, 26), '8切り', ['手札の8を含む組と一緒に使う。', '出したら場を流して自分から出す。'])}
       ${summaryRow(44, 22, iconRevolution(12.5, 50), '革命', ['小さい⇔大きいうさぎコンテストを', '入れかえる。続けて出してもよい。'])}
       ${summaryRow(68, 28, iconWild(12.5, 74), 'ワイルド', ['どのカードの代わりにもなる。', '組の一番強い数字の代わりは', '不可。1枚だけでは出せない。'])}
-      ${summaryRow(98, 22, iconOverFesta(12.5, 104), 'オーバーフェスタ', ['場を強くする向きに、連番か', '同じ数字を何枚でも足せる。'])}
+      ${summaryRow(98, 22, iconOverFesta(12.5, 104), 'オーバーフェスタ', ['連番（上下どちらへも）か', '同じ数字を何枚でも足せる。'])}
       ${summaryLines(50, 127, ['1人1回、使うときに1つ選ぶ。', 'どれで上がってもよい。'], 5, 5.8, '#fff8e1').replace(/<text /g, '<text text-anchor="middle" ')}
     `,
       'card-summary summary-front',

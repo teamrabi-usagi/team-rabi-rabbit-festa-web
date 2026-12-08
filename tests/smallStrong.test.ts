@@ -90,73 +90,81 @@ describe('強さ：0が最強、革命で逆', () => {
   });
 });
 
-describe('フェスタの向き', () => {
-  it('ふだんは強くなる向き：1枚出しの5には4（連番・小さい側）か、★がより小さい5を足せる。6は足せない', () => {
-    const s = playState([[c(4, 2), c(5, 0), c(5, 4), c(6), c(11)], [c(9)], [c(10)]], { turn: 0, field: single(c(5, 2)) });
-    expect(festaTargets(s)).toEqual([4, 5]);
-    expect(canFesta(s, 0, c(4, 2))).toBe(true);
-    expect(canFesta(s, 0, c(5, 0))).toBe(true);
-    expect(canFesta(s, 0, c(5, 4))).toBe(false);
-    expect(canFesta(s, 0, c(6))).toBe(false);
+describe('フェスタの向き（場が強くならなくても足してよい）', () => {
+  it('1枚出しの5には4・6（連番・どちらの端にも）か、同じ数字の5（★に関係なく）を足せる。3・7は足せない', () => {
+    const s = playState([[c(4, 2), c(5, 0), c(5, 4), c(6), c(3), c(7), c(11)], [c(9)], [c(10)]], { turn: 0, field: single(c(5, 2)) });
+    expect(festaTargets(s)).toEqual([4, 5, 6]);
+    for (const id of [c(4, 2), c(5, 0), c(5, 4), c(6)]) expect(canFesta(s, 0, id)).toBe(true);
+    for (const id of [c(3), c(7), c(11)]) expect(canFesta(s, 0, id)).toBe(false);
     act(s, 0, { type: 'festa', card: c(4, 2) });
-    expect(s.field).toMatchObject({ kind: 'stairs', low: 4, top: 5, size: 2, strength: cardStar(c(4, 2)), owner: 0 });
+    expect(s.field).toMatchObject({ kind: 'stairs', low: 4, top: 5, size: 2, strength: Math.min(cardStar(c(4, 2)), cardStar(c(5, 2))), owner: 0 });
     // 場の並びは数字の小さい順（足した4が先頭）
     expect(s.field!.cards.map((x) => x.id)).toEqual([c(4, 2), c(5, 2)]);
   });
 
-  it('ふだん：ペアの場に★がより小さい同じ数字を足すと3枚になり、強さは★の最小', () => {
-    const s = playState([[c(7, 0), c(9)], [c(9, 1)], [c(10)]], {
-      turn: 0,
-      field: { kind: 'same', size: 2, strength: cardStar(c(7, 2)), low: 7, top: 7, owner: 1, cards: [{ id: c(7, 2), as: null }, { id: c(7, 5), as: null }] },
-    });
-    act(s, 0, { type: 'festa', card: c(7, 0) });
-    expect(s.field).toMatchObject({ kind: 'same', size: 3, strength: cardStar(c(7, 0)) });
+  it('場が弱くなる向き（数字の大きい側）にも足せる。強さは足したカードを含めた★の最小なので、弱いカードを足しても変わらない', () => {
+    const field = { kind: 'stairs' as const, size: 2, strength: cardStar(c(5)), low: 5, top: 6, owner: 1, cards: [{ id: c(5), as: null }, { id: c(6), as: null }] };
+    const s = playState([[c(4), c(7), c(11)], [c(9)], [c(10)]], { turn: 0, field: structuredClone(field) });
+    expect(festaTargets(s)).toEqual([4, 7]);
+    expect(cardStar(c(7))).toBeGreaterThan(cardStar(c(5)));
+    act(s, 0, { type: 'festa', card: c(7) });
+    expect(s.field).toMatchObject({ kind: 'stairs', low: 5, top: 7, size: 3, strength: cardStar(c(5)), owner: 0 });
+    expect(s.field!.cards.map((x) => x.id)).toEqual([c(5), c(6), c(7)]);
   });
 
-  it("革命中（festaRevolution='reverse'、既定）は逆：階段は数字の大きい側、同じ数字は★がより大きいカード", () => {
-    const s = playState([[c(4), c(7), c(5, 4), c(5, 0), c(11)], [c(9)], [c(10)]], { turn: 0, field: single(c(5, 2)), revolution: true });
-    expect(festaTargets(s)).toEqual([6, 5]);
-    expect(canFesta(s, 0, c(5, 4))).toBe(true);
-    expect(canFesta(s, 0, c(5, 0))).toBe(false);
-    const t = playState([[c(4), c(7), c(11)], [c(9)], [c(10)]], {
-      turn: 0,
-      revolution: true,
-      field: { kind: 'stairs', size: 2, strength: cardStar(c(5)), low: 5, top: 6, owner: 1, cards: [{ id: c(5), as: null }, { id: c(6), as: null }] },
-    });
-    expect(canFesta(t, 0, c(7))).toBe(true);
-    expect(canFesta(t, 0, c(4))).toBe(false);
-    act(t, 0, { type: 'festa', card: c(7) });
-    // 強さ（★の最小）は革命中の逆向きでは変わらない
-    expect(t.field).toMatchObject({ low: 5, top: 7, strength: cardStar(c(5)) });
+  it('ペアの場には、★が場より大きい（弱い）同じ数字も小さい（強い）同じ数字も足せる。強さは★の最小で計算し直す', () => {
+    const field = { kind: 'same' as const, size: 2, strength: cardStar(c(7, 2)), low: 7, top: 7, owner: 1, cards: [{ id: c(7, 2), as: null }, { id: c(7, 5), as: null }] };
+    const stars = [c(7, 0), c(7, 6)].map(cardStar);
+    const weak = stars[0]! > stars[1]! ? c(7, 0) : c(7, 6);
+    const strong = weak === c(7, 0) ? c(7, 6) : c(7, 0);
+    expect(cardStar(weak)).toBeGreaterThan(field.strength);
+    expect(cardStar(strong)).toBeLessThan(field.strength);
+
+    const s = playState([[weak, strong, c(9)], [c(9, 1)], [c(10)]], { turn: 0, field: structuredClone(field) });
+    expect(canFesta(s, 0, weak)).toBe(true);
+    act(s, 0, { type: 'festa', card: weak });
+    expect(s.field).toMatchObject({ kind: 'same', size: 3, strength: field.strength });
+
+    const t = playState([[weak, strong, c(9)], [c(9, 1)], [c(10)]], { turn: 0, field: structuredClone(field) });
+    act(t, 0, { type: 'festa', card: strong });
+    expect(t.field).toMatchObject({ kind: 'same', size: 3, strength: cardStar(strong) });
   });
 
-  it("festaRevolution='normal' なら革命中もふだんと同じ向き（小さい側）", () => {
-    const t = playState([[c(4), c(7), c(11)], [c(9)], [c(10)]], {
-      turn: 0,
-      revolution: true,
-      rules: { festaRevolution: 'normal' },
-      field: { kind: 'stairs', size: 2, strength: cardStar(c(5)), low: 5, top: 6, owner: 1, cards: [{ id: c(5), as: null }, { id: c(6), as: null }] },
-    });
-    expect(canFesta(t, 0, c(4))).toBe(true);
-    expect(canFesta(t, 0, c(7))).toBe(false);
+  it('革命中も同じ：どちらの端にも足せる。強さの計算も変わらない（組の★の最小）', () => {
+    const field = { kind: 'stairs' as const, size: 2, strength: cardStar(c(5)), low: 5, top: 6, owner: 1, cards: [{ id: c(5), as: null }, { id: c(6), as: null }] };
+    const s = playState([[c(4), c(7), c(11)], [c(9)], [c(10)]], { turn: 0, revolution: true, field: structuredClone(field) });
+    expect(festaTargets(s)).toEqual([4, 7]);
+    expect(canFesta(s, 0, c(4))).toBe(true);
+    expect(canFesta(s, 0, c(7))).toBe(true);
+    act(s, 0, { type: 'festa', card: c(4) });
+    expect(s.field).toMatchObject({ low: 4, top: 6, strength: Math.min(cardStar(c(4)), cardStar(c(5))) });
   });
 
-  it('オーバーフェスタ：ふだんは数字の小さい側へ連番を何枚でも（8-9 に 7・6・5 → 5〜9）。強さは★の最小', () => {
-    const s = playState([[c(7, 3), c(6, 1), c(5, 2), c(3), c(12)], [c(11)], [c(10)]], {
-      turn: 0,
-      field: { kind: 'stairs', size: 2, strength: cardStar(c(8, 4)), low: 8, top: 9, owner: 1, cards: [{ id: c(8, 4), as: null }, { id: c(9, 0), as: null }] },
-    });
+  it('オーバーフェスタ：8-9 に 7・6・5（下へ）か 10・11（上へ）を連番で何枚でも。強さは★の最小', () => {
+    const field = { kind: 'stairs' as const, size: 2, strength: cardStar(c(8, 4)), low: 8, top: 9, owner: 1, cards: [{ id: c(8, 4), as: null }, { id: c(9, 0), as: null }] };
+    const hand = [c(7, 3), c(6, 1), c(5, 2), c(10, 1), c(11, 2), c(3), c(2)];
+    const s = playState([hand, [c(11)], [c(10)]], { turn: 0, field: structuredClone(field) });
     const of = overFestaOptions(s, s.players[0]!)!;
-    expect(of.runUp).toBe(false);
-    expect(of.run).toEqual([c(7, 3), c(6, 1), c(5, 2)]);
-    act(s, 0, { type: 'special', ability: 'overFesta' });
-    expect(s.field).toMatchObject({ kind: 'stairs', low: 5, top: 9, size: 5, strength: cardStar(c(5, 2)) });
+    expect(of.runDown).toEqual([c(7, 3), c(6, 1), c(5, 2)]);
+    expect(of.runUp).toEqual([c(10, 1), c(11, 2)]);
+    expect(of.same).toEqual([]);
+    act(s, 0, { type: 'special', ability: 'overFesta', cards: of.runDown });
+    expect(s.field).toMatchObject({ kind: 'stairs', low: 5, top: 9, size: 5, strength: Math.min(field.strength, ...of.runDown.map(cardStar)) });
     expect(s.field!.cards.map((x) => cardNumber(x.id!))).toEqual([5, 6, 7, 8, 9]);
+
+    // 上へ（弱くなる向き）足しても場の強さは変わらない
+    const t = playState([hand, [c(11)], [c(10)]], { turn: 0, field: structuredClone(field) });
+    act(t, 0, { type: 'special', ability: 'overFesta', cards: [c(10, 1), c(11, 2)] });
+    expect(t.field).toMatchObject({ kind: 'stairs', low: 8, top: 11, size: 4, strength: field.strength });
+    expect(t.field!.cards.map((x) => cardNumber(x.id!))).toEqual([8, 9, 10, 11]);
   });
 
   it('オーバーフェスタの連番は、各数字のふだん一番弱いカード（★の一番大きいカード）を使う', () => {
-    const s = playState([[c(4, 0), c(4, 3), c(12)], [c(11)], [c(10)]], { turn: 0, field: single(c(5, 2)) });
-    expect(overFestaOptions(s, s.players[0]!)!.run).toEqual([c(4, 3)]);
+    const s = playState([[c(4, 0), c(4, 3), c(6, 0), c(6, 2), c(12)], [c(11)], [c(10)]], { turn: 0, field: single(c(5, 2)) });
+    const weakest = (x: number, y: number) => (cardStar(x) > cardStar(y) ? x : y);
+    const of = overFestaOptions(s, s.players[0]!)!;
+    expect(of.runDown).toEqual([weakest(c(4, 0), c(4, 3))]);
+    expect(of.runUp).toEqual([weakest(c(6, 0), c(6, 2))]);
   });
 });
 

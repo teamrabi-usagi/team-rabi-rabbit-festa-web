@@ -23,7 +23,7 @@ export type Action =
   | { readonly type: 'play'; readonly cards: readonly CardId[]; readonly wild?: boolean; readonly kind?: ComboKind; readonly wildAs?: number | null; readonly kiri?: boolean }
   | { readonly type: 'festa'; readonly card: CardId }
   /**
-   * 特殊カード（ワイルド以外）。overFesta の cards は、場を強くする側の連番（足す順）の通常カードか、場より強くなる同じ数字の通常カード（1枚以上）。
+   * 特殊カード（ワイルド以外）。overFesta の cards は、場の上か下へ続く連番（足す順）の通常カードか、場と同じ数字の通常カード（1枚以上）。
    * 省略すると足せるだけ全部（連番を優先）を足す。
    */
   | { readonly type: 'special'; readonly ability: Exclude<Ability, 'wild' | 'kiri'>; readonly cards?: readonly CardId[] }
@@ -247,48 +247,32 @@ function pickDefaultCombo(options: readonly Combo[]): Combo | undefined {
   return [...options].sort((a, b) => (b.top ?? -1) - (a.top ?? -1))[0];
 }
 
-/**
- * フェスタ（通常・オーバー）で足す向きがふだんと逆か。フェスタは場を強くする向きにだけ足す（オーナー決定）。
- * 革命中は festaRevolution='reverse'（既定）なら逆向き（革命中に強くなる向き）。
- */
-export function festaReversed(state: GameState): boolean {
-  return state.revolution && state.options.festaRevolution === 'reverse';
-}
-
-/**
- * フェスタで★が小さくなる向き（階段は数字の小さい側、同じ数字は★がより小さいカード）に足すか。
- * small-strong ではふだん true（小さいうさぎコンテスト）、革命中の逆向きでは false。ほかの構成ではその反対。
- */
-export function festaDown(state: GameState): boolean {
-  return smallStrong() !== festaReversed(state);
-}
-
-/** 連番で足す数字（足す順）。festaDown なら場の一番下の数字-1から小さい方へ、そうでなければ一番上の数字+1から大きい方へ。1枚出し・階段の場だけ。 */
-function festaRunNumbers(state: GameState, f: FieldState): number[] {
+/** 連番で足す数字（足す順）。up なら場の一番上の数字+1から大きい方へ、そうでなければ一番下の数字-1から小さい方へ。1枚出し・階段の場だけ。 */
+function festaRunNumbers(f: FieldState, up: boolean): number[] {
   if (f.kind === 'same' || f.low === null || f.top === null) {
     return [];
   }
   const out: number[] = [];
-  if (festaDown(state)) {
-    for (let v = f.low - 1; v >= MIN_NUMBER; v--) out.push(v);
-  } else {
+  if (up) {
     for (let v = f.top + 1; v <= MAX_NUMBER; v++) out.push(v);
+  } else {
+    for (let v = f.low - 1; v >= MIN_NUMBER; v--) out.push(v);
   }
   return out;
 }
 
-/** card を同じ数字として足せるか：場と同じ数字で、★が場の強さの★より小さい（festaDown でなければ大きい）。1枚出し・同じ数字の場だけ。 */
-function festaSameOk(state: GameState, f: FieldState, card: CardId): boolean {
-  if (f.kind === 'stairs' || f.low === null || cardNumber(card) !== f.low) {
-    return false;
-  }
-  return festaDown(state) ? cardStar(card) < f.strength : cardStar(card) > f.strength;
+/** card を同じ数字として足せるか：場と同じ数字なら★に関係なく足せる（オーナー決定）。1枚出し・同じ数字の場だけ。 */
+function festaSameOk(f: FieldState, card: CardId): boolean {
+  return f.kind !== 'stairs' && f.low !== null && cardNumber(card) === f.low;
 }
 
+/** フェスタで足したときの場の型と、連番を足す側。 */
+type FestaShape = { readonly kind: 'stairs'; readonly up: boolean } | { readonly kind: 'same' };
+
 /**
- * フェスタで足せる数字（足せない場なら空）。手札の条件・同じ数字の★の条件は見ない。
- * 階段・1枚出しの場には強い側の次の数字（連番）、同じ数字・1枚出しの場には場と同じ数字を足せる。
- * 1枚出しの場ではどちらも足せる（どちらにするかは足すカードで決まる）。
+ * フェスタで足せる数字（足せない場なら空）。手札の条件は見ない。
+ * フェスタは場が強くならなくても足してよい（オーナー決定）。階段・1枚出しの場には一番上の次の数字か一番下の前の数字（連番）、
+ * 同じ数字・1枚出しの場には場と同じ数字（★に関係なく）を足せる。1枚出しの場ではどれも足せる（どれにするかは足すカードで決まる）。
  */
 export function festaTargets(state: GameState): number[] {
   const f = state.field;
@@ -296,26 +280,34 @@ export function festaTargets(state: GameState): number[] {
     return [];
   }
   const out: number[] = [];
-  const run = festaRunNumbers(state, f)[0];
-  if (run !== undefined) {
-    out.push(run);
+  for (const up of [false, true]) {
+    const run = festaRunNumbers(f, up)[0];
+    if (run !== undefined) {
+      out.push(run);
+    }
   }
   if (f.kind !== 'stairs') {
     out.push(f.low);
   }
-  return out;
+  return out.sort((a, b) => a - b);
 }
 
-/** card をフェスタで足したときの場の型（足せないカードなら null）。 */
-export function festaKind(state: GameState, card: CardId): 'stairs' | 'same' | null {
+function festaShape(state: GameState, card: CardId): FestaShape | null {
   const f = state.field;
   if (f === null || f.low === null || f.top === null || f.size >= state.options.festaMaxField) {
     return null;
   }
-  if (cardNumber(card) === festaRunNumbers(state, f)[0]) {
-    return 'stairs';
+  for (const up of [true, false]) {
+    if (cardNumber(card) === festaRunNumbers(f, up)[0]) {
+      return { kind: 'stairs', up };
+    }
   }
-  return festaSameOk(state, f, card) ? 'same' : null;
+  return festaSameOk(f, card) ? { kind: 'same' } : null;
+}
+
+/** card をフェスタで足したときの場の型（足せないカードなら null）。 */
+export function festaKind(state: GameState, card: CardId): 'stairs' | 'same' | null {
+  return festaShape(state, card)?.kind ?? null;
 }
 
 export function canFesta(state: GameState, playerIndex: number, card: CardId): boolean {
@@ -344,70 +336,79 @@ export function canKiri(state: GameState, p: PlayerState): boolean {
   return canUseAbility(state, p, 'kiri') && p.hand.some(isEight);
 }
 
-/** オーバーフェスタで足せるカード。どちらも先頭から k 枚が「k 枚足すとき」のカード。 */
+/** オーバーフェスタで足せるカード。どれも先頭から k 枚が「k 枚足すとき」のカード。 */
 export interface OverFestaOptions {
-  /** 連番（足す順。festaDown なら場の一番下の数字-1から小さい方へ、そうでなければ一番上の数字+1から大きい方へ。各数字はふだん一番弱いカード）。1枚出しか階段の場のとき。 */
-  readonly run: readonly CardId[];
-  /** 場と同じ数字で、場より強くなるカード（足す向きの★の順：festaDown なら★の小さい順）。1枚出しか同じ数字の場のとき。 */
+  /** 一番上の次の数字から大きい方への連番（足す順。各数字はふだん一番弱いカード）。1枚出しか階段の場のとき。 */
+  readonly runUp: readonly CardId[];
+  /** 一番下の前の数字から小さい方への連番（足す順。各数字はふだん一番弱いカード）。1枚出しか階段の場のとき。 */
+  readonly runDown: readonly CardId[];
+  /** 場と同じ数字のカード（★に関係なく足せる。ふだん弱い順）。1枚出しか同じ数字の場のとき。 */
   readonly same: readonly CardId[];
-  /** 連番を数字の大きい側に足すか（festaDown でないとき）。 */
-  readonly runUp: boolean;
+}
+
+/** 手札から、各数字のふだん一番弱いカードで作る連番（足す順）。 */
+function overFestaRun(f: FieldState, p: PlayerState, up: boolean): CardId[] {
+  const run: CardId[] = [];
+  for (const v of festaRunNumbers(f, up)) {
+    const id = p.hand.filter((c) => cardNumber(c) === v).sort((a, b) => (smallStrong() ? cardStar(b) - cardStar(a) : cardStar(a) - cardStar(b)))[0];
+    if (id === undefined) break;
+    run.push(id);
+  }
+  return run;
 }
 
 /**
  * オーバーフェスタで足せるカード（場の枚数の上限はない）。使えなければ null。
+ * 足す向きは通常のフェスタと同じくどちらでもよい（場が強くならなくてもよい）。連番は一度に片側へ続けて足す。
  * 1枚出しの場には、連番を足して階段にするか、同じ数字を足して同じ数字の組にするかを選べる。
- * 足す向きは通常のフェスタと同じ（場を強くする向きだけ。festaReversed を参照）。
  */
 export function overFestaOptions(state: GameState, p: PlayerState): OverFestaOptions | null {
   const f = state.field;
   if (!canUseAbility(state, p, 'overFesta') || f === null || f.top === null || f.low === null) {
     return null;
   }
-  const run: CardId[] = [];
-  for (const v of festaRunNumbers(state, f)) {
-    const id = p.hand.filter((c) => cardNumber(c) === v).sort((a, b) => (smallStrong() ? cardStar(b) - cardStar(a) : cardStar(a) - cardStar(b)))[0];
-    if (id === undefined) break;
-    run.push(id);
-  }
-  const down = festaDown(state);
-  const same = p.hand.filter((c) => festaSameOk(state, f, c)).sort((a, b) => (down ? cardStar(a) - cardStar(b) : cardStar(b) - cardStar(a)));
-  return run.length > 0 || same.length > 0 ? { run, same, runUp: !down } : null;
+  const runUp = overFestaRun(f, p, true);
+  const runDown = overFestaRun(f, p, false);
+  const same = p.hand.filter((c) => festaSameOk(f, c)).sort((a, b) => (smallStrong() ? cardStar(b) - cardStar(a) : cardStar(a) - cardStar(b)));
+  return runUp.length > 0 || runDown.length > 0 || same.length > 0 ? { runUp, runDown, same } : null;
 }
 
-/** cards がオーバーフェスタで足せる組なら、足した後の場の型を返す。 */
-function overFestaKind(state: GameState, f: FieldState, p: PlayerState, cards: readonly CardId[]): 'stairs' | 'same' | null {
+/** cards がオーバーフェスタで足せる組なら、足した後の場の型（と連番を足す側）を返す。 */
+function overFestaShape(f: FieldState, p: PlayerState, cards: readonly CardId[]): FestaShape | null {
   if (f.top === null || f.low === null || cards.length === 0 || new Set(cards).size !== cards.length || !cards.every((id) => p.hand.includes(id))) {
     return null;
   }
-  const run = festaRunNumbers(state, f);
-  if (cards.every((id, i) => cardNumber(id) === run[i])) {
-    return 'stairs';
+  for (const up of [true, false]) {
+    const run = festaRunNumbers(f, up);
+    if (cards.every((id, i) => cardNumber(id) === run[i])) {
+      return { kind: 'stairs', up };
+    }
   }
-  if (cards.every((id) => festaSameOk(state, f, id))) {
-    return 'same';
+  if (cards.every((id) => festaSameOk(f, id))) {
+    return { kind: 'same' };
   }
   return null;
 }
 
 /**
  * フェスタ（通常・オーバー）で cards を場に足す（足す順に並んだ連番、または同じ数字）。
- * 場の強さは足したカードを含めた comboStrength（small-strong は★の最小、ほかは★の最大。オーナー決定。革命中の逆向きでは変わらない）。
+ * 場の強さは足したカードを含めた組の強さ comboStrength（small-strong は★の最小、ほかは★の最大）で計算し直す。
+ * 弱いカードを足しても強さは変わらず、強いカードを足せば強くなる（オーナー決定）。
  */
-function addToField(state: GameState, f: FieldState, kind: 'stairs' | 'same', cards: readonly CardId[]): void {
+function addToField(f: FieldState, shape: FestaShape, cards: readonly CardId[], state: GameState): void {
   const added = cards.map((id) => ({ id, as: null }));
   state.played.push(...cards);
-  if (kind === 'stairs' && festaDown(state)) {
+  if (shape.kind === 'stairs' && !shape.up) {
     // 小さい数字の側に足すので、場の並び（数字の小さい順）の先頭へ
     f.cards.unshift(...added.reverse());
     f.low = (f.low as number) - cards.length;
   } else {
     f.cards.push(...added);
-    if (kind === 'stairs') {
+    if (shape.kind === 'stairs') {
       f.top = (f.top as number) + cards.length;
     }
   }
-  f.kind = kind;
+  f.kind = shape.kind;
   f.size += cards.length;
   f.strength = comboStrength([f.strength, ...cards.map(cardStar)]);
 }
@@ -671,9 +672,10 @@ function doFesta(state: GameState, p: PlayerState, card: CardId): EngineResult {
   if (f === null || f.top === null) {
     return fail('cannot_festa', 'フェスタできません');
   }
-  const kind = festaKind(state, card) as 'stairs' | 'same';
+  const how = festaShape(state, card) as FestaShape;
+  const kind = how.kind;
   p.hand = p.hand.filter((id) => id !== card);
-  addToField(state, f, kind, [card]);
+  addToField(f, how, [card], state);
   f.owner = p.index;
   state.passCount = 0;
   state.continuing = false;
@@ -716,17 +718,18 @@ function doSpecial(state: GameState, p: PlayerState, ability: Exclude<Ability, '
   const opts = overFestaOptions(state, p);
   const f = state.field;
   if (opts === null || f === null || f.top === null) {
-    return fail('cannot_over_festa', 'オーバーフェスタは、場を強くする側の連番か、場より強くなる同じ数字のカードがあるときだけ使えます');
+    return fail('cannot_over_festa', 'オーバーフェスタは、場に連番か同じ数字で足せるカードがあるときだけ使えます');
   }
-  // cards を省略したら足せるだけ全部（連番を優先）
-  const add: readonly CardId[] = cards ?? (opts.run.length > 0 ? opts.run : opts.same);
-  const kind = overFestaKind(state, f, p, add);
-  if (kind === null) {
-    return fail('cannot_over_festa', 'オーバーフェスタで足すカードは、場を強くする側の連番か、場より強くなる同じ数字にしてください');
+  // cards を省略したら足せるだけ全部（一番長いもの。同じ長さなら上側の連番・下側の連番・同じ数字の順）
+  const add: readonly CardId[] = cards ?? [opts.runUp, opts.runDown, opts.same].reduce((a, b) => (b.length > a.length ? b : a));
+  const how = overFestaShape(f, p, add);
+  if (how === null) {
+    return fail('cannot_over_festa', 'オーバーフェスタで足すカードは、場の上か下へ続く連番か、場と同じ数字にしてください');
   }
+  const kind = how.kind;
   useSpecial(p, 'overFesta');
   p.hand = p.hand.filter((id) => !add.includes(id));
-  addToField(state, f, kind, add);
+  addToField(f, how, add, state);
   f.owner = p.index;
   state.passCount = 0;
   state.continuing = false;
