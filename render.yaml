@@ -1,0 +1,29 @@
+# Render Blueprint — ラビットフェスタ Web版を1つの Web Service として動かすための定義（GOTOJAIL! と同じ構成）。
+#
+# 構成: Express + Socket.IO のサーバーが、ビルド済みの Vite クライアント（dist/client）を
+# 同じプロセス・同じ origin から配る「1 Web Service」構成。DB・Redis・Docker は使わない。
+#
+# 部屋とゲームの状態はプロセス内のメモリだけに置く（in-memory）。再起動・スリープ・再デプロイで
+# 進行中の部屋は消える（友達とのテストプレイ段階ではこれでよい）。
+#
+# 試作段階のため free plan を明示する。
+
+services:
+  - name: rabbit-festa-web
+    type: web
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # 手番の制限時間の既定値（秒。30 / 60 / 90 / 180 / 0=制限なし）。部屋ごとにホストが変えられる。
+      - key: TURN_TIMEOUT_SEC
+        value: "60"
+      # 切断中の人の手番で、CPU が代わりに動かすまでの猶予（秒）。
+      - key: DISCONNECT_GRACE_SEC
+        value: "10"

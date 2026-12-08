@@ -87,7 +87,7 @@ export function settingsToQuery(s: AppSettings): string {
   return q.toString();
 }
 
-export const CPU_NAMES: readonly string[] = ['ミミ', 'ピョン太', 'ラビ子', 'しろまる'];
+export { CPU_NAMES } from '../../shared/online.js';
 
 export function abilityList(r: RuleOptions): readonly Ability[] {
   return r.allowedAbilities;

@@ -359,7 +359,7 @@ export function cardBackSvg(): string {
     <ellipse cx="50" cy="74" rx="12" ry="10.5" fill="#ffffff"/>
     <circle cx="45.5" cy="72" r="1.8" fill="#1a237e"/><circle cx="54.5" cy="72" r="1.8" fill="#1a237e"/>
     <path d="M48.5 76h3l-1.5 2z" fill="#f06292"/>
-    <rect x="24" y="100" width="52" height="13" rx="6" fill="#1a237e" stroke="#ffd54f" stroke-width="1"/><text x="50" y="109.6" text-anchor="middle" font-size="8" font-weight="900" fill="#ffd54f" font-family="Arial,sans-serif" letter-spacing="1">RABBIT 8</text>
+    <rect x="15" y="99" width="70" height="15" rx="7" fill="#1a237e" stroke="#ffd54f" stroke-width="1"/><text x="50" y="109.6" text-anchor="middle" font-size="8" font-weight="900" fill="#ffd54f" font-family="Arial,sans-serif" letter-spacing="0.5" textLength="60" lengthAdjust="spacingAndGlyphs">RABBIT FESTA</text>
   `,
     'card-back',
   );

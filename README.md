@@ -1,6 +1,6 @@
-# team-rabi-rabbit-eight-web
+# team-rabi-rabbit-festa-web
 
-TeamRABI「ラビットエイト」のWeb版（1台のブラウザで、あなた1人＋CPU 2〜4人）。ルールは [docs/rules-v3.md](docs/rules-v3.md)（末尾に「実装で決めたこと」）。
+TeamRABI「ラビットフェスタ」（旧名ラビットエイト）のWeb版。ひとりで遊ぶCPU対戦（あなた1人＋CPU 2〜4人・サーバーなしでも動く）と、友達と遊ぶオンライン対戦（3〜5人。空いた席はCPU）。ルールは [docs/rules-v3.md](docs/rules-v3.md)（末尾に「実装で決めたこと」）。
 
 - カードは数字0〜12の79枚。**0が一番強い**。各数字の枚数は数字と同じ（0だけ1枚、12は12枚）。★は数字の小さい順に★0〜★78。
 - 強さの向き：ふだんは **小さいうさぎコンテスト！**（★が小さいほど強い）、革命中は **大きいうさぎコンテスト！**（★が大きいほど強い）。場のそばの「強さの向きカード」（表＝小さい・裏＝大きい）と画面上部の表示で分かる。
@@ -9,10 +9,32 @@ TeamRABI「ラビットエイト」のWeb版（1台のブラウザで、あな�
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173/ を開く
+npm run dev:server   # オンライン対戦のサーバー（http://localhost:3000、Socket.IO）。CPU対戦だけなら不要
+npm run dev          # http://localhost:5173/ を開く（/socket.io は 3000 番へ proxy）
 ```
 
-本番相当で確認するなら `npm run build && npm run preview`（http://localhost:4173/）。
+本番相当で確認するなら `npm run build && npm start`（http://localhost:3000/。サーバーがビルド済みのクライアントも配る。ポートは環境変数 `PORT`）。
+
+### オンライン対戦（友達と）
+
+- 開始画面の「友達とオンラインで遊ぶ」（`/?online=1`）で名前を入れて「部屋を作る」。4文字の合言葉と招待URL（`/?room=ABCD`）が出るので友達に送る。友達は招待URLを開くか、合言葉を入れて「入る」。
+- ホストが人数（3〜5人。人が足りない席はCPU）・手番の制限時間（30／60／90／180秒・なし）・CPUの速さ・ルール設定を決めて「ゲーム開始」。人は5人まで。始まった部屋には途中から入れない。
+- ルールの判定はすべてサーバー（`src/shared` のエンジン）。各プレイヤーには自分の手札だけが届き、他人の手札・山札の中身は届かない。
+- 手番の人が制限時間まで操作しないと、CPUが代わりに1手動かし、その人は「自動」になる（次の手番からは5秒で代わりに動く。自分で操作すれば元に戻る）。切断中の人の手番は10秒（`DISCONNECT_GRACE_SEC`）でCPUが代わりに動く。ゲームの途中で「部屋を出る」と、その席はゲームの終わりまでCPUになる。
+- 切断・再読み込みしても、同じ端末で開き直せば席に戻れる（同じタブの再読み込みは自動、ブラウザを開き直したときは「この席に戻る」）。
+- ラウンドの結果のあとは、だれか1人が「次のラウンドへ」を押すと全員が次へ進む。ゲーム終了のあとは「同じメンバーでもう一度」、ホストは「部屋の設定に戻る」。
+- 部屋はサーバーのメモリだけにある（再起動・再デプロイで消える。誰も接続していない部屋は1時間で消える）。
+- 環境変数：`PORT`（既定 3000）・`TURN_TIMEOUT_SEC`（部屋を作ったときの制限時間の既定値。既定 60）・`DISCONNECT_GRACE_SEC`（既定 10）。`/healthz` は `{"ok":true,"rooms":N}`。
+
+#### 友達とローカルで試す
+
+同じ Wi-Fi なら：`npm run build && npm start` → 自分のPCのIPアドレス（例 `http://192.168.1.23:3000/`）を友達に開いてもらう（Windows のファイアウォールで Node.js の受信を許可する）。1台で試すなら、ふつうのウィンドウとシークレットウィンドウなど、別のブラウザ（プロファイル）で開く。
+
+### 公開（Render）
+
+GOTOJAIL! と同じ「1 Web Service」構成（Express + Socket.IO が dist/client も配る）。`render.yaml`（Blueprint・free plan・main ブランチ・`npm ci && npm run build` → `npm start`・ヘルスチェック `/healthz`）。DB は使わない。
+
+### ひとりで遊ぶ（CPU対戦）
 
 - 開始画面で CPU の人数・CPU の速さ・ルール設定（【オプション】の項目）を選んで「ゲーム開始」。
 - 設定は URL でも指定できる（例：`/?cpus=4&festaMax=4&passDraw=none&abilities=kiri,revolution&specialInHand=1&lives=3&speed=fast&seed=42&autostart=1`）。`seed` を付けると配札が毎回同じになる。`autostart=1` で開始画面をとばす。
@@ -27,7 +49,7 @@ npm run dev          # http://localhost:5173/ を開く
 
 ## 構成
 
-gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsconfig は strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes、ESM で相対 import は `.js` 付き）。いまはサーバーなし。
+gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest + Express + Socket.IO。tsconfig は strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes、ESM で相対 import は `.js` 付き）。
 
 - カード構成は `RuleOptions.deckLayout`（シミュレーション用。画面・URLからは指定しない）。既定 `small-strong`：数字0〜12・枚数＝数字・ふだん★が小さいほど強い。カードIDは数字の昇順（同じ数字は★の小さい順）で、★ = ID。オプションの `count-equals-number`（同じカードで★が大きいほど強い）と `rare-strong`（2026-12-07 までの既定：数字1〜13・★1〜★79・★が大きいほど強い）も残してある。
 - 強さの向きは `rules/cards.ts` の `bigStarStrong(revolution)`（今の向きで★が大きいほど強いか）・`comboStrength`（組の強さ＝ふだん一番強いカードの★）・`contestName(revolution)`（「小さいうさぎコンテスト！」「大きいうさぎコンテスト！」）にまとめてあり、組の比べ方・フェスタの向き（`engine.ts` の `festaDown`）・ワイルドの位置・CPU の評価はこれを使う。
@@ -36,10 +58,12 @@ gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsco
   - `rules/cards.ts`（カードと★）、`rules/combos.ts`（組の判定・強さ比較）、`rules/rng.ts`
   - `game/engine.ts` … `createGame` / `applyAction` / `startNextRound` と、出せるかどうかの判定（`playOptions` / `canFesta` / `abilityAvailability` など）
   - `game/cpu.ts` … CPU の思考（v3bsim.js と同じ考え方）
-  - `game/view.ts` … 1人から見える情報 `toPlayerView`（オンライン対戦にするときはこれを各自へ送る）
+  - `game/view.ts` … 1人から見える情報 `toPlayerView`（オンライン対戦ではこれを各自へ送る）と、そこから出せるかどうかの判定用の状態を組み立てる `stateFromView`（見えないカードは枚数だけ）
+  - `online.ts` … オンライン対戦の通信の型（Socket.IO のイベント）と部屋の設定 `RoomSettings`
 - 捨て札の山は一番上だけが見える：`toPlayerView` は一番上と枚数だけを渡し、CPU は一番上と自分が置いたカード（`PlayerState.ownDiscards`）と、この場に出たカードだけで判断する。
 - 場が流れるまでに出したカードは `GameState.played`（出した順）にためておき、流れたらその順で捨て札の山 `GameState.discard` へ移す。場を上回って出した人が直前の組を手札に加えるかを選ぶ間は `GameState.pendingTake` にその組が入る（行動 `{ type: 'takeField', take }`）。
-- `src/client/` … 画面（`app.ts` が進行役、`ui/gameView.ts` が描画、`ui/cardArt.ts` がカードの SVG）
+- `src/server/` … オンライン対戦のサーバー（`index.ts`＝Express + Socket.IO・`/healthz`・dist/client の配信、`rooms/roomStore.ts`＝部屋・合言葉・再接続トークン（SHA-256 の hash だけ持つ）、`game/onlineGame.ts`＝部屋ごとのゲーム進行・CPUの席・時間切れと切断中の代わりの1手、`socket/handlers.ts`＝イベントの配線）
+- `src/client/` … 画面（`table.ts` が画面の操作役（オフライン・オンライン共通）、`app.ts` がCPU対戦の進行役、`online/onlineApp.ts` がオンライン対戦の進行役、`ui/lobby.ts` が部屋の画面、`ui/gameView.ts` が描画、`ui/cardArt.ts` がカードの SVG）
 - `tests/` … Vitest
 
 ## テスト
@@ -48,6 +72,8 @@ gotojail / rrrr と同じ流儀（TypeScript + Vite + Vanilla TS + Vitest。tsco
 npm test             # 既定の small-strong（0が最強・革命で逆・フェスタの向き・ワイルド・ラビット8の対象・強さの向きカード、tests/smallStrong.test.ts）と、旧構成 rare-strong で書いたテスト（tests/legacyRules.ts を読み込むファイル）＋ルールエンジンの単体テスト＋捨て札の山・場のカードを加える（takeField）のテスト＋カードの●の数＋CPUだけで3・4・5人のゲームを各100回（パスで引くのは山札だけ・捨て札の山をリシャッフルしないこと・takeField を使うことの確認も同じ300ゲーム＋比較用に optional の102ゲーム）＋オプション違い220回＋8切り・オーバーフェスタの使用確認45回＋同じ数字の場へのフェスタの使用確認90回＋4枚以上の場に同じ枚数の組を出す確認300回＋ラビット8（必要枚数を減らした180ゲームと既定の300ゲーム）＋8切りつきの8（★64・★68の両方の単体テストと、★68での3・4・5人×100ゲーム）
 npm run typecheck
 ```
+
+オンライン対戦の確認：`npm test` の `tests/onlineGame.test.ts`（部屋ごとの進行・時間切れ・切断中・他人の手札を送らない・`stateFromView` の判定が本物と同じ）と `tests/onlineSocket.test.ts`（Socket.IO で部屋の作成・参加・開始・手番の進行・再接続・2人＋CPUでゲーム終了まで）。ブラウザ3つでの確認（Playwright）：`npm run build && PORT=3100 npm start` を起動したまま `node scripts/online-check.mjs http://localhost:3100/`（ホストが部屋を作り、友達が招待URLで入り、2人＋CPU2人で画面を操作してゲーム終了まで遊ぶ。途中で友達を再読み込みして同じ席に戻る・3人目は始まった部屋に入れない。`screenshots/online-01`〜`11`）。
 
 ブラウザで最後まで遊ぶ確認（Playwright）：`npm run dev` を起動したまま `npm run screenshots`。`screenshots/` に各場面の画像ができる（引数：`node scripts/playthrough.mjs <URL> <CPU人数> <seed> <ファイル名の接頭辞>`）。
 

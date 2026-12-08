@@ -15,6 +15,30 @@ import type { Speed } from './settings.js';
 
 export type Dialog = null | 'special' | 'pass' | 'summary';
 
+/** オンライン対戦のときだけ渡す、部屋と席の情報。 */
+export interface OnlineInfo {
+  readonly code: string;
+  readonly isHost: boolean;
+  /** 席ごとの印（'CPU'・'切断中'・'自動' など。なければ null）。 */
+  readonly seatTags: readonly (string | null)[];
+  /** 今の手番の人の残り秒数（制限なしなら null）。 */
+  readonly secondsLeft: number | null;
+}
+
+/** renderGame の間だけ使う（オフラインなら null）。 */
+let online: OnlineInfo | null = null;
+
+function seatTag(index: number): string {
+  const t = online?.seatTags[index] ?? null;
+  return t === null ? '' : `<span class="tag seat-tag" data-testid="seat-tag-${index}">${esc(t)}</span>`;
+}
+
+function turnTimer(v: PlayerView, index: number): string {
+  if (online === null || online.secondsLeft === null || v.turn !== index || (v.phase !== 'build' && v.phase !== 'play')) return '';
+  const s = Math.max(0, online.secondsLeft);
+  return `<span class="tag timer-tag ${s <= 10 ? 'hurry' : ''}" data-testid="turn-timer">⏱ ${s}秒</span>`;
+}
+
 export interface UiState {
   selected: CardId[];
   wildMode: boolean;
@@ -88,6 +112,7 @@ function opponent(v: PlayerView, p: PublicPlayerView): string {
         <span class="pname">${esc(p.name)}</span>
         ${v.parent === p.index ? '<span class="tag parent">親</span>' : ''}
         ${turn ? '<span class="tag turn-tag">手番</span>' : ''}
+        ${seatTag(p.index)}${turnTimer(v, p.index)}
       </div>
       <div class="opp-row">${hearts(p.lives, v.options.startingLives)} <span class="count">手札 <b>${p.handCount}</b>枚</span></div>
       <div class="mini-hand">${backs}</div>
@@ -476,7 +501,8 @@ function roundResultDialog(v: PlayerView): string {
      <p class="big-msg"><b>${loser ? esc(loser.name) : ''}</b> が最後まで残り、ライフを1つ失いました。</p>
      ${livesTable(v)}
      <p class="muted">次のラウンドは ${loser ? esc(loser.name) : ''} が親です。</p>
-     <div class="action-row"><button class="primary" data-act="next-round" data-testid="next-round">次のラウンドへ</button></div>`,
+     <div class="action-row"><button class="primary" data-act="next-round" data-testid="next-round">次のラウンドへ</button></div>
+     ${online !== null ? '<p class="muted">だれか1人が押すと、全員の次のラウンドが始まります。</p>' : ''}`,
     'round-dialog',
   );
 }
@@ -494,13 +520,18 @@ function gameOverDialog(v: PlayerView): string {
       <p>勝ち：${winners}</p>
       ${livesTable(v)}
       <p class="muted">全${v.roundNo}ラウンド</p>
-      <div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じ設定でもう一度</button><button data-act="to-start">開始画面へ</button></div>
+      ${
+        online === null
+          ? '<div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じ設定でもう一度</button><button data-act="to-start">開始画面へ</button></div>'
+          : `<div class="action-row"><button class="primary" data-act="new-game" data-testid="new-game">同じメンバーでもう一度</button>${online.isHost ? '<button data-act="to-lobby" data-testid="to-lobby">部屋の設定に戻る</button>' : ''}<button data-act="to-start" data-testid="leave-room">部屋を出る</button></div>`
+      }
     </div>`,
     'gameover-dialog',
   );
 }
 
-export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Controls): void {
+export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Controls, onlineInfo: OnlineInfo | null = null): void {
+  online = onlineInfo;
   const me = v.players[v.viewer] as PublicPlayerView;
   const opps = v.players.filter((p) => p.index !== v.viewer);
   const phaseLabel = v.phase === 'build' ? '手札構築フェーズ' : v.phase === 'play' ? '大富豪フェーズ' : v.phase === 'roundEnd' ? 'ラウンド終了' : 'ゲーム終了';
@@ -516,12 +547,16 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
   root.innerHTML = `
   <div class="table ${v.revolution ? 'revolution' : ''}">
     <header class="topbar">
-      <div class="title">ラビットエイト <span class="muted">第${v.roundNo}ラウンド・${phaseLabel}</span></div>
+      <div class="title">ラビットフェスタ <span class="muted">第${v.roundNo}ラウンド・${phaseLabel}</span></div>
       <div class="contest-banner ${v.revolution ? 'rev-banner' : ''}" data-testid="${v.revolution ? 'rev-banner' : 'contest-banner'}">${contestName(v.revolution)} <small>${strongerWord(v.revolution)}ほど強い</small></div>
-      <div class="speed">CPUの速さ：
+      ${
+        online !== null
+          ? `<div class="room-badge" data-testid="room-badge">オンライン対戦・合言葉 <b>${esc(online.code)}</b></div>`
+          : `<div class="speed">CPUの速さ：
         ${(['slow', 'normal', 'fast'] as const).map((s) => `<button class="mini ${ui.speed === s ? 'on' : ''}" data-act="speed" data-speed="${s}">${s === 'slow' ? 'ゆっくり' : s === 'normal' ? 'ふつう' : 'はやい'}</button>`).join('')}
         <button class="mini" data-act="skip" ${c.myTurn ? 'disabled' : ''} title="自分の番までCPUを一気に進める">⏩ スキップ</button>
-      </div>
+      </div>`
+      }
     </header>
     <section class="opponents">${opps.map((p) => opponent(v, p)).join('')}</section>
     <section class="center">
@@ -532,7 +567,7 @@ export function renderGame(root: HTMLElement, v: PlayerView, ui: UiState, c: Con
     ${logView(v.log, v)}
     <section class="me ${c.myTurn ? 'turn' : ''}" style="--pc:${PLAYER_COLORS[me.index % 5]}">
       <div class="me-info">
-        <div class="pname">${esc(me.name)} ${v.parent === me.index ? '<span class="tag parent">親</span>' : ''} ${c.myTurn ? '<span class="tag turn-tag">あなたの番</span>' : ''}</div>
+        <div class="pname">${esc(me.name)} ${v.parent === me.index ? '<span class="tag parent">親</span>' : ''} ${c.myTurn ? '<span class="tag turn-tag">あなたの番</span>' : ''} ${seatTag(me.index)}${turnTimer(v, me.index)}</div>
         <div>${hearts(me.lives, v.options.startingLives)} 手札 <b>${me.handCount}</b>枚 ${statusOf(v, me)}</div>
         <div class="my-cards">${mySpecial(v, me, c, ui)}${mySummary()}</div>
         ${rabbitEightButton(v, c)}
